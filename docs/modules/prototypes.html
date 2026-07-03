@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OOP Under the Hood: Prototypes · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">OOP Under the Hood: Prototypes</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / OOP Under the Hood: Prototypes</div>
+        <h1>OOP Under the Hood: Prototypes</h1>
+        <p class="page-lede">The <code>class</code> keyword is a friendly wrapper around an older machine: constructor functions, the <code>new</code> keyword, and prototype objects. This module shows exactly what happens in memory when you write <code>new Dog()</code>, and where a property lookup travels when you call a method.</p>
+        <div class="chips"><span class="chip">prototypes</span><span class="chip">new keyword</span><span class="chip">constructor functions</span><span class="chip">prototype chain</span><span class="chip">inheritance</span><span class="chip">__proto__</span></div>
+      </header>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="classes-are-sugar" data-tags="class,syntactic sugar,oop,introduction,es6">
+        <h2>Classes Are Syntactic Sugar</h2>
+        <p class="lede">JavaScript classes are a nicer way to write a prototype system that existed long before them.</p>
+        <p>Here is a normal ES6 class. It looks like a class from Java or Python, but that look is a disguise.</p>
+
+        <div class="code-block" data-label="introduction.js">
+<pre><code>class Dog {
+  constructor(name, breed) {
+    this.name = name;
+    this.breed = breed;
+  }
+  bark() {
+    return `${this.name} says woof!`;
+  }
+  sleep() {
+    return `${this.name} is sleeping!`;
+  }
+}</code></pre>
+        </div>
+
+        <p><strong>Syntactic sugar</strong> means: a new, cleaner syntax that does not add new abilities. It only makes an existing mechanism easier to write. When JavaScript runs this class, it still builds a constructor function and a prototype object, exactly like developers did by hand before 2015 (ES6).</p>
+        <p>Why should you care about the old machinery?</p>
+        <ul>
+          <li>The browser console shows you <code>[[Prototype]]</code> links when you inspect any object. You need to read them.</li>
+          <li>Older codebases and many libraries still use constructor functions and <code>Dog.prototype.method = ...</code> directly.</li>
+          <li>Interviews love the questions "what does <code>new</code> do?" and "what is the difference between <code>__proto__</code> and <code>prototype</code>?".</li>
+          <li>Bugs around <code>this</code>, inheritance, and method lookup only make sense once you see the real chain.</li>
+        </ul>
+
+        <div class="callout info" data-title="The plan for this module">
+          <p>First we rebuild classes by hand with constructor functions. Then we open up <code>new</code>, discover the prototype object, follow the lookup chain, and finally map everything back to <code>class</code> and <code>extends</code>.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="constructor-functions" data-tags="constructor function,new,this,strict mode,window,globalThis">
+        <h2>Constructor Functions: Classes Before Classes</h2>
+        <p class="lede">A constructor function is a plain function that is designed to be called with <code>new</code> so it can build objects.</p>
+        <p>Before ES6, this was the standard way to create many objects with the same shape. By convention, a constructor function starts with a capital letter (<code>Dog</code>, not <code>dog</code>). The capital letter is only a signal to other developers: "call me with <code>new</code>".</p>
+
+        <div class="code-block" data-label="constructor.js">
+<pre><code>function Dog(name, breed) {
+  // With `new`: `this` is the brand new object being created.
+  // Without `new` (sloppy mode): `this` is the global object (window).
+  this.name = name;
+  this.breed = breed;
+}
+
+const myDog = new Dog("Wyatt", "Golden");
+console.log(myDog);</code></pre>
+        </div>
+        <div class="output-block">Dog { name: 'Wyatt', breed: 'Golden' }</div>
+
+        <h3>What goes wrong without new</h3>
+        <p>The function body assigns to <code>this</code>. So everything depends on what <code>this</code> is when the function runs.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Called without new">
+            <div class="code-block"><pre><code>Dog("Wyatt", "Golden");</code></pre></div>
+            <p>In sloppy mode (default, non-strict), <code>this</code> is the global object. So <code>name</code> and <code>breed</code> become accidental global variables on <code>window</code> (or <code>globalThis</code> in Node). The call returns <code>undefined</code>. In strict mode, <code>this</code> is <code>undefined</code>, so <code>this.name = ...</code> throws a <code>TypeError</code>.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Called with new">
+            <div class="code-block"><pre><code>const d = new Dog("Wyatt", "Golden");</code></pre></div>
+            <p><code>new</code> creates a fresh object, points <code>this</code> at it, runs the function body, and returns the object. No globals are touched, and you get a real <code>Dog</code> instance back.</p>
+          </div>
+        </div>
+
+        <p>Defensive constructors can protect themselves. If <code>this</code> is not already a <code>Dog</code> instance, the function calls itself again correctly:</p>
+
+        <div class="code-block" data-label="guard.js">
+<pre><code>function User(username) {
+  // Old-style guard: was I called with `new`?
+  if (!(this instanceof User)) {
+    return new User(username);
+  }
+  this.username = username;
+}
+
+// Modern alternative inside a function: check `new.target`.
+// `new.target` is undefined when the function is called without `new`.</code></pre>
+        </div>
+
+        <div class="callout warn" data-title="Arrow functions cannot be constructors">
+          <p>An arrow function has no own <code>this</code> and no <code>.prototype</code> property. So <code>const X = () =&gt; {}; new X();</code> throws <code>TypeError: X is not a constructor</code>. Always use a regular <code>function</code> (or a <code>class</code>) when you need <code>new</code>.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: constructor function + new">
+<pre class="playground-src">function Dog(name, breed) {
+  this.name = name;
+  this.breed = breed;
+}
+Dog.prototype.bark = function () {
+  return `${this.name} says woof!`;
+};
+
+const wyatt = new Dog("Wyatt", "Golden");
+console.log(wyatt);
+console.log(wyatt.bark());
+console.log(wyatt instanceof Dog);
+
+const sammy = new Dog("Sammy", "Dalmatian");
+// Both instances share ONE bark function (more on this below):
+console.log(wyatt.bark === sammy.bark);</pre>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="four-steps-of-new" data-tags="new keyword,four steps,object creation,linking,binding this,return,call,apply">
+        <h2>The Four Steps of new</h2>
+        <p class="lede">When you write <code>new Dog("Rex")</code>, the engine performs four exact steps: create, link, bind and run, return.</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="proto-d1-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--accent)"/>
+              </marker>
+            </defs>
+            <text x="350" y="34" text-anchor="middle" style="fill:var(--text);font-size:16px;font-weight:600">new Dog("Rex"): four steps inside the engine</text>
+
+            <!-- Step 1 -->
+            <rect x="15" y="70" width="150" height="150" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <circle cx="38" cy="95" r="13" style="fill:var(--accent)"/>
+            <text x="38" y="100" text-anchor="middle" style="fill:var(--accent-ink);font-size:13px;font-weight:700">1</text>
+            <text x="58" y="100" style="fill:var(--text);font-size:13px;font-weight:600">Create</text>
+            <text x="30" y="130" style="fill:var(--muted);font-size:11.5px">A brand new empty</text>
+            <text x="30" y="146" style="fill:var(--muted);font-size:11.5px">object appears.</text>
+            <text x="30" y="180" style="fill:var(--accent);font-size:11.5px;font-family:monospace">obj = {}</text>
+
+            <!-- Step 2 -->
+            <rect x="190" y="70" width="150" height="150" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <circle cx="213" cy="95" r="13" style="fill:var(--accent)"/>
+            <text x="213" y="100" text-anchor="middle" style="fill:var(--accent-ink);font-size:13px;font-weight:700">2</text>
+            <text x="233" y="100" style="fill:var(--text);font-size:13px;font-weight:600">Link</text>
+            <text x="205" y="130" style="fill:var(--muted);font-size:11.5px">Its hidden [[Prototype]]</text>
+            <text x="205" y="146" style="fill:var(--muted);font-size:11.5px">is set.</text>
+            <text x="205" y="174" style="fill:var(--accent);font-size:10.5px;font-family:monospace">obj.__proto__ =</text>
+            <text x="205" y="190" style="fill:var(--accent);font-size:10.5px;font-family:monospace">  Dog.prototype</text>
+
+            <!-- Step 3 -->
+            <rect x="365" y="70" width="150" height="150" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <circle cx="388" cy="95" r="13" style="fill:var(--accent)"/>
+            <text x="388" y="100" text-anchor="middle" style="fill:var(--accent-ink);font-size:13px;font-weight:700">3</text>
+            <text x="408" y="100" style="fill:var(--text);font-size:13px;font-weight:600">Bind + run</text>
+            <text x="380" y="130" style="fill:var(--muted);font-size:11.5px">The body runs with</text>
+            <text x="380" y="146" style="fill:var(--muted);font-size:11.5px">this = obj.</text>
+            <text x="380" y="174" style="fill:var(--accent);font-size:10.5px;font-family:monospace">Dog.call(obj,</text>
+            <text x="380" y="190" style="fill:var(--accent);font-size:10.5px;font-family:monospace">  "Rex")</text>
+
+            <!-- Step 4 -->
+            <rect x="540" y="70" width="150" height="150" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <circle cx="563" cy="95" r="13" style="fill:var(--good)"/>
+            <text x="563" y="100" text-anchor="middle" style="fill:var(--accent-ink);font-size:13px;font-weight:700">4</text>
+            <text x="583" y="100" style="fill:var(--text);font-size:13px;font-weight:600">Return</text>
+            <text x="555" y="130" style="fill:var(--muted);font-size:11.5px">obj comes back</text>
+            <text x="555" y="146" style="fill:var(--muted);font-size:11.5px">automatically.</text>
+            <text x="555" y="174" style="fill:var(--accent);font-size:10.5px;font-family:monospace">return obj</text>
+            <text x="555" y="196" style="fill:var(--muted);font-size:9.5px">(unless the body returns</text>
+            <text x="555" y="208" style="fill:var(--muted);font-size:9.5px">another object)</text>
+
+            <line x1="165" y1="145" x2="188" y2="145" style="stroke:var(--accent);stroke-width:2" marker-end="url(#proto-d1-arrow)"/>
+            <line x1="340" y1="145" x2="363" y2="145" style="stroke:var(--accent);stroke-width:2" marker-end="url(#proto-d1-arrow)"/>
+            <line x1="515" y1="145" x2="538" y2="145" style="stroke:var(--accent);stroke-width:2" marker-end="url(#proto-d1-arrow)"/>
+          </svg>
+          <div class="diagram-caption">The four conceptual steps the engine runs for every <code>new</code> expression.</div>
+        </div>
+
+        <h3>The steps in detail</h3>
+        <ol>
+          <li><strong>Create.</strong> A brand new, empty object is made: conceptually <code>const obj = {};</code>.</li>
+          <li><strong>Link.</strong> The internal prototype of the new object is set to the constructor's <code>.prototype</code> object: conceptually <code>obj.__proto__ = Dog.prototype;</code>. This link is why instances can use methods stored on <code>Dog.prototype</code>, and it is exactly what makes <code>obj instanceof Dog</code> return <code>true</code>.</li>
+          <li><strong>Bind <code>this</code> and run.</strong> The constructor body runs with <code>this</code> pointing at the new object: conceptually <code>Dog.call(obj, "Rex")</code>. (<code>call</code> and <code>apply</code> are built-in methods that run a function while you choose its <code>this</code> value.) Every <code>this.xxx = ...</code> line writes a property onto <code>obj</code>. If you forget <code>new</code>, this binding never happens, which causes the bugs from the previous topic.</li>
+          <li><strong>Return.</strong> The new object is returned automatically. Edge case: if the constructor body explicitly returns an object, that object wins and replaces <code>obj</code>. If it returns a primitive (a simple value like a string or number), the primitive is ignored and <code>obj</code> is returned anyway.</li>
+        </ol>
+
+        <div class="code-block" data-label="new-user.js">
+<pre><code>function User(username, email) {
+  this.username = username;
+  this.email = email;
+  this.isAdmin = false;          // default value
+  this.login = function () {     // method directly on the instance (improved later)
+    console.log("User logged in");
+  };
+}
+
+const user1 = new User("anas", "anas@anas.com");
+console.log(user1);</code></pre>
+        </div>
+        <div class="output-block">User { username: 'anas', email: 'anas@anas.com', isAdmin: false, login: ƒ }</div>
+
+        <h3>Proof: rebuilding new by hand</h3>
+        <p>Because <code>new</code> is only these four steps, we can write our own version. <code>Object.create(proto)</code> makes a new object whose prototype is <code>proto</code>, so it covers steps 1 and 2 in one call.</p>
+
+        <div class="code-block" data-label="my-new.js">
+<pre><code>function myNew(Constructor, ...args) {
+  // Steps 1 + 2: create an object already linked to Constructor.prototype
+  const obj = Object.create(Constructor.prototype);
+
+  // Step 3: run the constructor with `this` = obj
+  const result = Constructor.apply(obj, args);
+
+  // Step 4: an explicitly returned object wins; otherwise return obj
+  if (result !== null &amp;&amp; (typeof result === "object" || typeof result === "function")) {
+    return result;
+  }
+  return obj;
+}
+
+const u = myNew(User, "anas", "anas@anas.com");
+// Same result as: new User("anas", "anas@anas.com")</code></pre>
+        </div>
+
+        <div class="callout tip" data-title="See this for yourself">
+          <p>Run <code>function Test() { console.log(this); } new Test();</code> in a console. It prints <code>Test {}</code>: a fresh empty object whose type name comes from the constructor. Call <code>Test()</code> without <code>new</code> and it prints the global object instead (or throws in strict mode).</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: a constructor ends with <code>return "hello";</code>. What does <code>new</code> give you?</summary>
+          <div class="reveal-body"><p>You still get the new object, not <code>"hello"</code>. Step 4 ignores returned primitives. Only an explicitly returned <em>object</em> (for example <code>return { fake: true };</code>) replaces the freshly created instance. This edge case appears in interview questions and in some factory patterns.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="prototype-discovery" data-tags="prototype,__proto__,hidden properties,toString,hasOwnProperty,shared methods,memory">
+        <h2>Discovering the Prototype: Where Hidden Methods Live</h2>
+        <p class="lede">Every object secretly links to another object, and that link explains both the "free" methods like <code>toString</code> and why class instances share their methods.</p>
+
+        <h3>The mystery of properties you never wrote</h3>
+        <p>Make a small object and type its name plus a dot in the console. The autocomplete offers <code>greet</code> and <code>score</code> (yours), but also <code>toString</code>, <code>hasOwnProperty</code>, <code>valueOf</code> and more. You never wrote those.</p>
+
+        <div class="code-block" data-label="mystery.js">
+<pre><code>const myObj = {
+  color: "purple",
+  score: 99,
+  greet() {
+    console.log("HIIII");
+  },
+};
+
+console.log(myObj.toString());   // works, but who defined toString?
+console.log(myObj.__proto__);    // the hidden linked object</code></pre>
+        </div>
+        <div class="output-block">[object Object]
+{
+  constructor: ƒ Object(),
+  hasOwnProperty: ƒ hasOwnProperty(),
+  isPrototypeOf: ƒ isPrototypeOf(),
+  propertyIsEnumerable: ƒ propertyIsEnumerable(),
+  toLocaleString: ƒ toLocaleString(),
+  toString: ƒ toString(),
+  valueOf: ƒ valueOf(),
+  ...
+}</div>
+
+        <p>The explanation: every JavaScript object has an internal, hidden link called <strong>[[Prototype]]</strong>. It points to another object, called its <strong>prototype</strong>. The property <code>__proto__</code> (two underscores on each side) is a readable window onto that hidden link. For a plain object literal, the link points to <code>Object.prototype</code>, the base object that carries <code>toString</code>, <code>hasOwnProperty</code>, and friends. When you ask for a property the object does not have itself, the engine follows this link and looks there. That is why <code>myObj.toString()</code> works.</p>
+
+        <h3>Classes quietly use the same link</h3>
+        <p>Create a class instance and inspect it. The data is on the instance, but the methods are missing from it:</p>
+
+        <div class="code-block" data-label="class-inspect.js">
+<pre><code>class Dog {
+  constructor(name, breed) {
+    this.name = name;    // instance data, unique per dog
+    this.breed = breed;
+  }
+  bark()  { return `${this.name} says woof!`; }
+  sleep() { return `${this.name} is sleeping!`; }
+}
+
+const elton = new Dog("Elton", "Aussie");
+console.log(elton);            // no bark, no sleep on the object itself
+console.log(elton.__proto__);  // there they are</code></pre>
+        </div>
+        <div class="output-block">Dog { name: 'Elton', breed: 'Aussie' }
+{ constructor: class Dog, bark: ƒ bark(), sleep: ƒ sleep() }</div>
+
+        <p>So the <code>class</code> keyword does two jobs. It puts the data (<code>name</code>, <code>breed</code>) on each individual instance, and it automatically places the methods (<code>bark</code>, <code>sleep</code>) on one shared prototype object. Every instance links to that same object.</p>
+
+        <h3>Why this matters: one function vs a thousand copies</h3>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Naive constructor: methods copied per instance">
+            <div class="code-block"><pre><code>function DogConstructor(name, breed) {
+  this.name = name;
+  this.breed = breed;
+  this.bark = function () {
+    return `${this.name} says woof`;
+  };
+}
+
+const dog1 = new DogConstructor("Elton", "Aussie");
+const dog2 = new DogConstructor("Sammy", "Dalmatian");
+console.log(dog1.bark === dog2.bark); // false</code></pre></div>
+            <p>Every <code>new</code> call builds a brand new <code>bark</code> function and attaches it to that one dog. 1000 dogs means 1000 separate <code>bark</code> functions in memory.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Class: methods shared on the prototype">
+            <div class="code-block"><pre><code>class DogClass {
+  constructor(name, breed) {
+    this.name = name;
+    this.breed = breed;
+  }
+  bark() { return `${this.name} says woof!`; }
+}
+
+const dogA = new DogClass("Elton", "Aussie");
+const dogB = new DogClass("Sammy", "Dalmatian");
+console.log(dogA.bark === dogB.bark); // true</code></pre></div>
+            <p>Both instances point at the exact same function object on <code>DogClass.prototype</code>. 1000 dogs means 1 <code>bark</code> function.</p>
+          </div>
+        </div>
+
+        <p>This leaves one open question: how do we get the efficient, shared behaviour with a plain constructor function, without <code>class</code>? That is the next topic.</p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="methods-on-the-prototype" data-tags="Dog.prototype,shared methods,constructor property,memory efficiency,manual prototype">
+        <h2>Putting Methods on the Prototype Yourself</h2>
+        <p class="lede">Attach functions to <code>Dog.prototype</code> once, and every instance created with <code>new Dog()</code> can use them through its prototype link.</p>
+        <p>Every function in JavaScript automatically owns a property called <code>.prototype</code>. It is a plain object. Whatever you put on it becomes reachable from all instances, because step 2 of <code>new</code> links each instance to exactly this object.</p>
+
+        <div class="code-block" data-label="manual-prototype.js">
+<pre><code>function Dog(name, breed) {
+  // 1. Data on the instance (unique per dog).
+  this.name = name;
+  this.breed = breed;
+  // Do NOT define methods here: they would be copied per instance.
+}
+
+// 2. Methods on the prototype (shared by all dogs).
+Dog.prototype.bark = function () {
+  return `${this.name} says woof!`;
+};
+Dog.prototype.sleep = function () {
+  return `${this.name} is sleeping!`;
+};
+
+const pepper = new Dog("Pepper", "Retriever");
+console.log(pepper);          // lightweight: only data
+console.log(pepper.bark());   // found via the prototype link</code></pre>
+        </div>
+        <div class="output-block">Dog { name: 'Pepper', breed: 'Retriever' }
+Pepper says woof!</div>
+
+        <p>Note how <code>this</code> still works inside <code>bark</code>. The function lives on the prototype, but when you call <code>pepper.bark()</code>, <code>this</code> is set to <code>pepper</code> (the object before the dot). So one shared function can serve every dog and still read the right <code>name</code>.</p>
+
+        <h3>The memory check</h3>
+
+        <div class="code-block" data-label="memory-check.js">
+<pre><code>const elton = new Dog("Elton", "Aussie");
+const sammy = new Dog("Sammy", "Dalmatian");
+
+console.log(elton.bark === sammy.bark);</code></pre>
+        </div>
+        <div class="output-block">true</div>
+
+        <p>Both names resolve to the single function object stored at <code>Dog.prototype.bark</code>. This is exactly the behaviour <code>class</code> gives you automatically.</p>
+
+        <h3>The .constructor property</h3>
+        <p>Inspect <code>elton.__proto__</code> and you find one extra entry you never wrote: <code>constructor</code>. Every function's <code>.prototype</code> object is born with a <code>constructor</code> property that points back at the function itself. It is a two-way reference: <code>Dog.prototype.constructor === Dog</code>.</p>
+
+        <div class="code-block" data-label="constructor-trick.js">
+<pre><code>console.log(elton.__proto__);
+// { bark: ƒ, sleep: ƒ, constructor: ƒ Dog(name, breed) }
+
+// Trick: build a new Dog from an existing instance,
+// without mentioning the Dog function by name.
+const bilgo = new elton.constructor("Bilgo", "Pug");
+console.log(bilgo);</code></pre>
+        </div>
+        <div class="output-block">Dog { name: 'Bilgo', breed: 'Pug' }</div>
+
+        <p>This works because <code>elton</code> has no own <code>constructor</code> property, so the lookup travels to <code>Dog.prototype</code>, finds <code>constructor</code> (the <code>Dog</code> function), and <code>new</code> runs it. Generic library code uses this trick to clone or rebuild objects when it does not know their class in advance.</p>
+
+        <div class="callout warn" data-title="If you replace the whole prototype, restore constructor">
+          <p>Writing <code>Dog.prototype = { bark() {...} };</code> throws away the original prototype object, including its <code>constructor</code> property. After that, <code>elton.constructor</code> would wrongly point to <code>Object</code>. If you ever replace a prototype wholesale, set <code>Dog.prototype.constructor = Dog;</code> again.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: why is <code>this.bark = function () {...}</code> inside the constructor wasteful, and when is it actually useful?</summary>
+          <div class="reveal-body"><p>Inside the constructor, the function expression runs once per <code>new</code> call, so every instance carries its own private copy: heavy on memory and slower to create. It is only useful on purpose when each instance really needs a different function, for example a callback bound to that instance's data, or a per-instance override. For shared behaviour, always use the prototype (or class methods, which are the same thing).</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="prototype-chain" data-tags="prototype chain,lookup,Object.prototype,null,inheritance chain,property resolution">
+        <h2>The Prototype Chain: How a Lookup Travels</h2>
+        <p class="lede">A prototype can itself have a prototype, forming a chain, and every property access walks that chain from the object up to <code>null</code>.</p>
+        <p>Let us build a chain by hand. Using <code>__proto__</code> inside an object literal is rare in production code, but it is perfect for seeing the mechanics.</p>
+
+        <div class="code-block" data-label="chain.js">
+<pre><code>const grandParent = {
+  rank: "Elder",
+  greet() {
+    return "Hi there from Grandpa!";
+  },
+};
+
+const parent = {
+  color: "purple",
+  sing() {
+    return "LA LA LA";
+  },
+  __proto__: grandParent,   // link: parent -&gt; grandParent
+};
+
+const child = {
+  num: 2,
+  __proto__: parent,        // link: child -&gt; parent
+};</code></pre>
+        </div>
+
+        <h3>The lookup rule</h3>
+        <p>When you write <code>child.something</code>, the engine follows one simple rule: look on the object itself first; if the property is not there, follow <code>__proto__</code> and look again; repeat until the property is found or the chain ends at <code>null</code>.</p>
+
+        <div class="code-block" data-label="lookups.js">
+<pre><code>console.log(child.num);       // own property: found on child immediately
+console.log(child.color);     // not on child; found one level up, on parent
+console.log(child.greet());   // not on child, not on parent; found on grandParent
+console.log(child.toString()); // found four levels up, on Object.prototype</code></pre>
+        </div>
+        <div class="output-block">2
+purple
+Hi there from Grandpa!
+[object Object]</div>
+
+        <p>The last line is the important one. Nobody in our code defined <code>toString</code>, yet the call works. The chain does not end at <code>grandParent</code>: like every plain object, <code>grandParent</code> links to <code>Object.prototype</code>, the built-in base object. Only <code>Object.prototype</code> has no prototype; its link is <code>null</code>, which is the official end of every chain.</p>
+        <p>Written as raw links: <code>child.__proto__</code> is <code>parent</code>, <code>child.__proto__.__proto__</code> is <code>grandParent</code>, <code>child.__proto__.__proto__.__proto__</code> is <code>Object.prototype</code>, and one more hop gives <code>null</code>.</p>
+        <p>If the walk reaches <code>null</code> without a match, the property access evaluates to <code>undefined</code>. Reading it is safe; <em>calling</em> it is not: <code>child.fly()</code> throws <code>TypeError: child.fly is not a function</code>, because you tried to call <code>undefined</code>.</p>
+
+        <h3>Watch a lookup travel</h3>
+        <p>The explorer below models a dog named Rex: the instance holds only <code>name</code>, <code>bark</code> lives on <code>Dog.prototype</code>, <code>eat</code> on <code>Animal.prototype</code>, and <code>toString</code> on <code>Object.prototype</code>. Click a button and watch the engine hop along the chain.</p>
+
+        <div id="proto-explorer">
+          <style>
+            #proto-explorer { margin: 1rem 0; }
+            #proto-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+            #proto-explorer .proto-btn {
+              font: inherit; font-size: .85rem; padding: .4rem .9rem; cursor: pointer;
+              border: 1px solid var(--border); border-radius: 999px;
+              background: var(--surface); color: var(--text);
+            }
+            #proto-explorer .proto-btn:hover { border-color: var(--accent); color: var(--accent); }
+            #proto-chain-row { display: flex; align-items: stretch; flex-wrap: wrap; gap: .4rem; }
+            #proto-explorer .proto-box {
+              flex: 1 1 118px; min-width: 108px; padding: .55rem .65rem;
+              border: 2px solid var(--border); border-radius: 10px;
+              background: var(--surface);
+              transition: border-color .25s ease;
+            }
+            #proto-explorer .proto-box-title {
+              font-weight: 600; font-size: .82rem; color: var(--text); margin-bottom: .3rem;
+            }
+            #proto-explorer .proto-box-props {
+              font-family: var(--mono); font-size: .72rem; line-height: 1.5; color: var(--muted);
+              white-space: pre-line;
+            }
+            #proto-explorer .proto-hop {
+              align-self: center; flex: 0 0 auto; text-align: center;
+              font-family: var(--mono); font-size: .68rem; color: var(--muted);
+            }
+            #proto-box-4 { border-style: dashed; }
+            #proto-explorer .proto-box.proto-active  { border-color: var(--info); }
+            #proto-explorer .proto-box.proto-visited { border-color: var(--warn); border-style: dashed; }
+            #proto-explorer .proto-box.proto-found   { border-color: var(--good); }
+            #proto-explorer .proto-box.proto-missed  { border-color: var(--bad); }
+            #proto-status {
+              margin-top: .85rem; min-height: 2.6em;
+              font-family: var(--mono); font-size: .8rem; line-height: 1.5; color: var(--muted);
+            }
+            #proto-status.proto-status-found { color: var(--good); }
+            #proto-status.proto-status-fail  { color: var(--bad); }
+          </style>
+          <div id="proto-controls">
+            <button type="button" class="proto-btn" data-prop="name">look up name</button>
+            <button type="button" class="proto-btn" data-prop="bark">look up bark</button>
+            <button type="button" class="proto-btn" data-prop="toString">look up toString</button>
+            <button type="button" class="proto-btn" data-prop="fly">look up fly</button>
+          </div>
+          <div id="proto-chain-row">
+            <div class="proto-box" id="proto-box-0">
+              <div class="proto-box-title">d (the instance)</div>
+              <div class="proto-box-props">name: "Rex"</div>
+            </div>
+            <div class="proto-hop">__proto__<br>→</div>
+            <div class="proto-box" id="proto-box-1">
+              <div class="proto-box-title">Dog.prototype</div>
+              <div class="proto-box-props">bark: ƒ</div>
+            </div>
+            <div class="proto-hop">__proto__<br>→</div>
+            <div class="proto-box" id="proto-box-2">
+              <div class="proto-box-title">Animal.prototype</div>
+              <div class="proto-box-props">eat: ƒ</div>
+            </div>
+            <div class="proto-hop">__proto__<br>→</div>
+            <div class="proto-box" id="proto-box-3">
+              <div class="proto-box-title">Object.prototype</div>
+              <div class="proto-box-props">toString: ƒ
+hasOwnProperty: ƒ</div>
+            </div>
+            <div class="proto-hop">__proto__<br>→</div>
+            <div class="proto-box" id="proto-box-4">
+              <div class="proto-box-title">null</div>
+              <div class="proto-box-props">end of the chain</div>
+            </div>
+          </div>
+          <div id="proto-status">Click a button to start a lookup. Blue = currently checking, green = found, red = not found anywhere.</div>
+        </div>
+
+        <div class="playground" data-title="Try it: walk a chain with Object.getPrototypeOf">
+<pre class="playground-src">const grandParent = {
+  greet() { return "Hi there from Grandpa!"; },
+};
+const parent = {
+  sing() { return "LA LA LA"; },
+  __proto__: grandParent,
+};
+const child = {
+  num: 2,
+  __proto__: parent,
+};
+
+console.log(child.num);        // own
+console.log(child.sing());     // 1 hop
+console.log(child.greet());    // 2 hops
+console.log(child.toString()); // 3 hops (Object.prototype)
+
+// Walk the whole chain manually:
+let current = child;
+let level = 0;
+while (current !== null) {
+  console.log("level", level, "owns:", Object.getOwnPropertyNames(current).slice(0, 6));
+  current = Object.getPrototypeOf(current);
+  level++;
+}
+console.log("reached null: the chain ends here");</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: <code>child.rank</code> and <code>child.rank()</code> where <code>rank</code> is the string "Elder" on <code>grandParent</code>. What happens for <code>child.flyAway</code> and <code>child.flyAway()</code>?</summary>
+          <div class="reveal-body"><p><code>child.rank</code> walks two hops and returns <code>"Elder"</code>. <code>child.rank()</code> throws <code>TypeError: child.rank is not a function</code>, because a string is not callable. <code>child.flyAway</code> walks the whole chain to <code>null</code> and evaluates to <code>undefined</code> (no error). <code>child.flyAway()</code> throws a <code>TypeError</code>, because calling <code>undefined</code> is an error. Reading a missing property is safe; calling one is not.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="classes-and-inheritance" data-tags="class,extends,super,inheritance,subclass,GuideDog,instanceof">
+        <h2>How class and extends Map to Prototypes</h2>
+        <p class="lede">The <code>class</code> keyword automates the manual prototype pattern, and <code>extends</code> simply adds one more link to the chain.</p>
+
+        <h3>class = constructor function + prototype wiring</h3>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ The old way: two separate pieces">
+            <div class="code-block"><pre><code>function Dog(name, breed) {
+  this.name = name;
+  this.breed = breed;
+}
+// Methods attached in a second step, away
+// from the constructor:
+Dog.prototype.bark = function () {
+  return `${this.name} says woof!`;
+};</code></pre></div>
+            <p>It works, but the definition is split in two places, and nothing stops you from forgetting the prototype step.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ The class way: same result, one block">
+            <div class="code-block"><pre><code>class Dog {
+  constructor(name, breed) {
+    this.name = name;
+    this.breed = breed;
+  }
+  bark() {
+    return `${this.name} says woof!`;
+  }
+}</code></pre></div>
+            <p>Every method written inside the class block is placed on <code>Dog.prototype</code> automatically. The memory layout is identical to the manual version.</p>
+          </div>
+        </div>
+
+        <h3>extends and super</h3>
+        <p><code>extends</code> tells the engine: link the subclass's prototype object to the parent class's prototype object. <code>super(...)</code> calls the parent constructor first, so the parent can set up its part of <code>this</code>. In a subclass constructor you must call <code>super()</code> before touching <code>this</code>, or the engine throws a <code>ReferenceError</code>.</p>
+
+        <div class="code-block" data-label="guide-dog.js">
+<pre><code>class Dog {
+  constructor(name, breed) {
+    this.name = name;
+    this.breed = breed;
+  }
+  bark()  { return `${this.name} says woof!`; }
+  sleep() { return `${this.name} is sleeping!`; }
+}
+
+class GuideDog extends Dog {
+  constructor(name, breed, owner) {
+    super(name, breed);   // run Dog's constructor on `this` first
+    this.owner = owner;
+  }
+  alert() { return `${this.name} alerts you to danger`; }
+}
+
+const chaco = new GuideDog("Chaco", "Beagle", "Sally");</code></pre>
+        </div>
+
+        <h3>What chaco looks like in memory</h3>
+
+        <div class="output-block">chaco (the instance)
+{
+  name: "Chaco", breed: "Beagle", owner: "Sally",
+  [[Prototype]]: GuideDog.prototype {
+    alert: ƒ, constructor: class GuideDog,
+    [[Prototype]]: Dog.prototype {
+      bark: ƒ, sleep: ƒ, constructor: class Dog,
+      [[Prototype]]: Object.prototype {
+        toString: ƒ, hasOwnProperty: ƒ, ...
+        [[Prototype]]: null
+      }
+    }
+  }
+}</div>
+
+        <p>All the data lives flat on the instance (note: <code>super(name, breed)</code> wrote <code>name</code> and <code>breed</code> onto <code>chaco</code> itself, not onto some parent object). Only the methods are spread along the chain. "Inheritance" in JavaScript is nothing more than this chain of prototype links.</p>
+
+        <h3>The lookup path for chaco.bark()</h3>
+        <ol>
+          <li>Check <code>chaco</code> itself: it has <code>name</code>, <code>breed</code>, <code>owner</code>, but no <code>bark</code>.</li>
+          <li>Check <code>GuideDog.prototype</code>: it has <code>alert</code>, but no <code>bark</code>.</li>
+          <li>Check <code>Dog.prototype</code>: found. The function runs with <code>this</code> = <code>chaco</code>, so it prints Chaco's name.</li>
+        </ol>
+        <p>And for a property nobody has, like <code>chaco.sing</code>: instance, <code>GuideDog.prototype</code>, <code>Dog.prototype</code>, <code>Object.prototype</code>, then <code>null</code>. Result: <code>undefined</code>, or a <code>TypeError</code> if you call it.</p>
+
+        <div class="callout info" data-title="This is also how instanceof works">
+          <p><code>x instanceof C</code> answers one question: does <code>C.prototype</code> appear anywhere in <code>x</code>'s prototype chain? So <code>chaco instanceof GuideDog</code>, <code>chaco instanceof Dog</code>, and <code>chaco instanceof Object</code> are all <code>true</code>: all three prototypes sit on the chain.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: <code>GuideDog</code> also defines <code>bark() { return "quiet woof"; }</code>. What does <code>chaco.bark()</code> return now, and why?</summary>
+          <div class="reveal-body"><p>It returns <code>"quiet woof"</code>. The lookup stops at the <em>first</em> match, and <code>GuideDog.prototype</code> is checked before <code>Dog.prototype</code>. This is called shadowing (or overriding): a property closer to the start of the chain hides one further away. The parent method still exists and is reachable with <code>super.bark()</code> inside the subclass.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="proto-vs-prototype" data-tags="__proto__,prototype,difference,function property,instance link,getPrototypeOf">
+        <h2>__proto__ vs .prototype: Two Names, Two Jobs</h2>
+        <p class="lede">The two most confusing names in JavaScript refer to different things: <code>.prototype</code> is a bucket that only functions have, and <code>__proto__</code> is the link that every object has.</p>
+
+        <h3>.prototype: the blueprint bucket (functions only)</h3>
+        <p><code>Dog.prototype</code> exists because <code>Dog</code> is a function. It is a plain object that the engine will hand out as the prototype of every instance created with <code>new Dog(...)</code>. You write to it when you want to give methods to future instances.</p>
+
+        <h3>__proto__: the wire (every object)</h3>
+        <p><code>elton.__proto__</code> exists because <code>elton</code> is an object. It exposes the internal <code>[[Prototype]]</code> link, the actual wire connecting the instance to the bucket. Instances do not have a <code>.prototype</code> property: <code>elton.prototype</code> is simply <code>undefined</code>.</p>
+
+        <div class="code-block" data-label="two-sides.js">
+<pre><code>function Dog(name, breed) {
+  this.name = name;
+  this.breed = breed;
+}
+Dog.prototype.bark = function () {
+  return `${this.name} says woof!`;
+};
+
+const elton = new Dog("Elton", "Aussie");
+
+console.log(elton.__proto__ === Dog.prototype);</code></pre>
+        </div>
+        <div class="output-block">true</div>
+
+        <p>They are two views of the same object. The constructor says: "here is the object I assign as the parent of every dog I create". The instance says: "here is the link pointing back to the object I inherit from".</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 340" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="proto-d2-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--accent)"/>
+              </marker>
+              <marker id="proto-d2-arrow-dim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--muted)"/>
+              </marker>
+            </defs>
+
+            <!-- constructor function box -->
+            <rect x="30" y="50" width="190" height="64" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <text x="125" y="78" text-anchor="middle" style="fill:var(--text);font-size:13px;font-family:monospace">function Dog() {}</text>
+            <text x="125" y="98" text-anchor="middle" style="fill:var(--muted);font-size:11px">the constructor (a function)</text>
+
+            <!-- prototype object box -->
+            <rect x="430" y="35" width="240" height="130" rx="10" style="fill:var(--surface);stroke:var(--accent);stroke-width:1.8"/>
+            <text x="550" y="60" text-anchor="middle" style="fill:var(--accent);font-size:13px;font-weight:600;font-family:monospace">Dog.prototype</text>
+            <text x="448" y="86" style="fill:var(--text);font-size:12px;font-family:monospace">bark: ƒ</text>
+            <text x="448" y="106" style="fill:var(--text);font-size:12px;font-family:monospace">sleep: ƒ</text>
+            <text x="448" y="126" style="fill:var(--muted);font-size:12px;font-family:monospace">constructor: ƒ Dog</text>
+            <text x="448" y="150" style="fill:var(--muted);font-size:10.5px">one single object, shared by all instances</text>
+
+            <!-- .prototype arrow -->
+            <line x1="220" y1="70" x2="426" y2="70" style="stroke:var(--accent);stroke-width:2" marker-end="url(#proto-d2-arrow)"/>
+            <text x="323" y="60" text-anchor="middle" style="fill:var(--accent);font-size:12px;font-family:monospace">.prototype</text>
+
+            <!-- .constructor dashed arrow back -->
+            <line x1="430" y1="130" x2="224" y2="100" style="stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4" marker-end="url(#proto-d2-arrow-dim)"/>
+            <text x="330" y="132" text-anchor="middle" style="fill:var(--muted);font-size:11px;font-family:monospace">.constructor</text>
+
+            <!-- instance elton -->
+            <rect x="30" y="195" width="190" height="56" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <text x="125" y="218" text-anchor="middle" style="fill:var(--text);font-size:12.5px;font-family:monospace">elton</text>
+            <text x="125" y="238" text-anchor="middle" style="fill:var(--muted);font-size:11px;font-family:monospace">name: "Elton"</text>
+
+            <!-- instance sammy -->
+            <rect x="30" y="268" width="190" height="56" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <text x="125" y="291" text-anchor="middle" style="fill:var(--text);font-size:12.5px;font-family:monospace">sammy</text>
+            <text x="125" y="311" text-anchor="middle" style="fill:var(--muted);font-size:11px;font-family:monospace">name: "Sammy"</text>
+
+            <!-- __proto__ arrows -->
+            <line x1="220" y1="220" x2="470" y2="168" style="stroke:var(--good);stroke-width:2" marker-end="url(#proto-d2-arrow)"/>
+            <text x="322" y="203" text-anchor="middle" style="fill:var(--good);font-size:12px;font-family:monospace">__proto__</text>
+            <line x1="220" y1="293" x2="500" y2="168" style="stroke:var(--good);stroke-width:2" marker-end="url(#proto-d2-arrow)"/>
+            <text x="352" y="262" text-anchor="middle" style="fill:var(--good);font-size:12px;font-family:monospace">__proto__</text>
+          </svg>
+          <div class="diagram-caption">The function's <code>.prototype</code> points at the bucket. Each instance's <code>__proto__</code> points at that same bucket, so <code>elton.__proto__ === Dog.prototype</code> is <code>true</code>.</div>
+        </div>
+
+        <h3>The usage rule</h3>
+        <ul>
+          <li>Use <code>.prototype</code> to <strong>define</strong> shared methods (write): <code>Dog.prototype.bark = ...</code>.</li>
+          <li>Use <code>__proto__</code> only to <strong>inspect</strong> the link while learning and debugging (read). In real code, prefer <code>Object.getPrototypeOf(obj)</code>: <code>__proto__</code> is a legacy accessor kept for compatibility, and it is not guaranteed to exist in every environment.</li>
+        </ul>
+
+        <div class="callout info" data-title="Functions are objects too">
+          <p>Because <code>Dog</code> is itself an object, it also has its own <code>__proto__</code>, which is <code>Function.prototype</code> (that is where <code>call</code>, <code>apply</code> and <code>bind</code> come from). So <code>Dog</code> has both: a <code>.prototype</code> it hands to instances, and a <code>__proto__</code> it inherits from.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what are <code>elton.prototype</code> and <code>Dog.__proto__</code>?</summary>
+          <div class="reveal-body"><p><code>elton.prototype</code> is <code>undefined</code>: only functions carry a <code>.prototype</code> property, and <code>elton</code> is a plain instance. <code>Dog.__proto__</code> is <code>Function.prototype</code>: the function <code>Dog</code> is an object, and every function's internal prototype link points to <code>Function.prototype</code>. Keep the two directions separate: <code>.prototype</code> is what a function gives out, <code>__proto__</code> is what an object inherits from.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="useful-prototype-methods" data-tags="Object.create,Object.getPrototypeOf,Object.setPrototypeOf,isPrototypeOf,hasOwnProperty,in operator,Object.hasOwn">
+        <h2>Useful Prototype Methods</h2>
+        <p class="lede">The <code>Object</code> built-in gives you official tools to create, read, change, and test prototype links without touching <code>__proto__</code>.</p>
+
+        <h3>Object.create(proto): create with a chosen prototype</h3>
+        <p><code>Object.create(person)</code> returns a new empty object whose prototype is <code>person</code>. No constructor and no <code>new</code> keyword are involved. This is the most direct way to say "make me an object that inherits from that one".</p>
+
+        <div class="code-block" data-label="object-create.js">
+<pre><code>const person = {
+  isHuman: true,
+  sing() {
+    return "La La La";
+  },
+};
+
+const tom = Object.create(person);  // tom's [[Prototype]] is person
+tom.name = "Tom";                   // own property, on tom itself
+
+console.log(tom);          // { name: "Tom" } plus a [[Prototype]] link to person
+console.log(tom.sing());   // found on person via the chain
+console.log(tom.isHuman);  // also inherited</code></pre>
+        </div>
+        <div class="output-block">{ name: 'Tom' }
+La La La
+true</div>
+
+        <h3>Object.getPrototypeOf(obj): the official read</h3>
+        <p>This is the standard replacement for reading <code>obj.__proto__</code>.</p>
+
+        <div class="code-block" data-label="get-prototype-of.js">
+<pre><code>const proto = Object.getPrototypeOf(tom);
+console.log(proto === person);</code></pre>
+        </div>
+        <div class="output-block">true</div>
+
+        <h3>Object.setPrototypeOf(obj, proto): the official write</h3>
+        <p>You can re-point an object's prototype link at runtime. The object instantly loses access to the old chain and gains the new one.</p>
+
+        <div class="code-block" data-label="set-prototype-of.js">
+<pre><code>const alien = {
+  isHuman: false,
+  fly() { return "Zooom"; }
+};
+
+Object.setPrototypeOf(tom, alien);  // tom now inherits from alien
+
+console.log(tom.isHuman);  // false (from alien now)
+console.log(tom.fly());    // "Zooom"
+// tom.sing();             // TypeError: tom.sing is not a function (person is gone)</code></pre>
+        </div>
+        <div class="output-block">false
+Zooom</div>
+
+        <div class="callout warn" data-title="setPrototypeOf is slow">
+          <p>JavaScript engines optimise objects assuming their prototype never changes. Calling <code>Object.setPrototypeOf</code> on a live object can permanently de-optimise every piece of code that touches it. Set the prototype once at creation time (<code>Object.create</code>, <code>new</code>, or <code>class</code>) and treat it as fixed.</p>
+        </div>
+
+        <h3>isPrototypeOf: the family check</h3>
+        <p><code>a.isPrototypeOf(b)</code> asks: does <code>a</code> appear anywhere in <code>b</code>'s prototype chain? It checks the whole chain, not just the first link.</p>
+
+        <div class="code-block" data-label="is-prototype-of.js">
+<pre><code>const link = Object.create(person);
+link.firstName = "Link";
+
+console.log(person.isPrototypeOf(link));  // true: person is on link's chain
+console.log(person.isPrototypeOf({}));    // false: a fresh {} only links to Object.prototype</code></pre>
+        </div>
+        <div class="output-block">true
+false</div>
+
+        <h3>hasOwnProperty vs the in operator</h3>
+        <p>Two different questions about the same object. <code>obj.hasOwnProperty("x")</code> asks: is <code>x</code> stored on <code>obj</code> itself? The <code>in</code> operator asks: is <code>x</code> reachable anywhere, own or inherited? A <code>for...in</code> loop also walks inherited enumerable properties, which regularly surprises people.</p>
+
+        <div class="playground" data-title="Try it: own vs inherited properties">
+<pre class="playground-src">function Dog(name) {
+  this.name = name;
+}
+Dog.prototype.bark = function () {
+  return `${this.name} says woof!`;
+};
+
+const pepper = new Dog("Pepper");
+
+console.log(pepper.hasOwnProperty("name"));  // own property
+console.log(pepper.hasOwnProperty("bark"));  // inherited, so false
+console.log("name" in pepper);               // true
+console.log("bark" in pepper);               // true: `in` checks the whole chain
+
+// for...in also sees inherited enumerable properties:
+for (const key in pepper) {
+  console.log("for...in sees:", key);
+}
+
+// Modern, safer spelling of hasOwnProperty:
+console.log(Object.hasOwn(pepper, "bark"));</pre>
+        </div>
+
+        <div class="callout danger" data-title="Objects with no prototype at all">
+          <p><code>Object.create(null)</code> builds an object whose chain is empty: no <code>Object.prototype</code>, so no <code>toString</code> and no <code>hasOwnProperty</code>. Calling <code>obj.hasOwnProperty("x")</code> on such an object throws a <code>TypeError</code>. That is one reason modern code prefers <code>Object.hasOwn(obj, "x")</code>: it works even when the object has no prototype. Prototype-free objects are used on purpose as pure dictionaries (key-value maps with zero inherited keys).</p>
+        </div>
+      </section>
+
+      <script>
+      (function () {
+        var chain = [
+          { id: "proto-box-0", label: "d (the instance)", props: ["name"] },
+          { id: "proto-box-1", label: "Dog.prototype", props: ["bark"] },
+          { id: "proto-box-2", label: "Animal.prototype", props: ["eat"] },
+          { id: "proto-box-3", label: "Object.prototype", props: ["toString", "hasOwnProperty"] },
+          { id: "proto-box-4", label: "null", props: null }
+        ];
+        var statusEl = document.getElementById("proto-status");
+        var timer = null;
+
+        function resetBoxes() {
+          for (var i = 0; i < chain.length; i++) {
+            var el = document.getElementById(chain[i].id);
+            el.classList.remove("proto-active", "proto-visited", "proto-found", "proto-missed");
+          }
+          statusEl.classList.remove("proto-status-found", "proto-status-fail");
+        }
+
+        function lookup(prop) {
+          if (timer) {
+            clearInterval(timer);
+            timer = null;
+          }
+          resetBoxes();
+          var step = 0;
+          statusEl.textContent = 'Engine starts looking up "' + prop + '" on the instance itself...';
+          timer = setInterval(function () {
+            if (step > 0) {
+              var prevEl = document.getElementById(chain[step - 1].id);
+              prevEl.classList.remove("proto-active");
+              prevEl.classList.add("proto-visited");
+            }
+            var box = chain[step];
+            var el = document.getElementById(box.id);
+
+            if (box.props === null) {
+              el.classList.add("proto-missed");
+              statusEl.classList.add("proto-status-fail");
+              statusEl.textContent = 'Reached null. "' + prop + '" was not found anywhere. d.' + prop +
+                ' is undefined, and calling d.' + prop + '() throws TypeError: d.' + prop + ' is not a function.';
+              clearInterval(timer);
+              timer = null;
+              return;
+            }
+
+            el.classList.add("proto-active");
+            if (box.props.indexOf(prop) !== -1) {
+              el.classList.remove("proto-active");
+              el.classList.add("proto-found");
+              statusEl.classList.add("proto-status-found");
+              statusEl.textContent = 'Found "' + prop + '" on ' + box.label +
+                " after " + (step + 1) + (step === 0 ? " step." : " steps.") +
+                " The lookup stops at the first match and uses this value.";
+              clearInterval(timer);
+              timer = null;
+              return;
+            }
+
+            statusEl.textContent = 'Step ' + (step + 1) + ': "' + prop + '" is not on ' + box.label +
+              ". Following __proto__ to the next object...";
+            step++;
+          }, 550);
+        }
+
+        var buttons = document.querySelectorAll("#proto-controls .proto-btn");
+        for (var i = 0; i < buttons.length; i++) {
+          buttons[i].addEventListener("click", function () {
+            lookup(this.getAttribute("data-prop"));
+          });
+        }
+      })();
+      </script>
+    </main>
+  </div>
+</div>
+</body>
+</html>

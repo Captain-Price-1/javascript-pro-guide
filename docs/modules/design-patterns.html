@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Design Patterns &amp; Proxies · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">Design Patterns &amp; Proxies</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / Design Patterns &amp; Proxies</div>
+        <h1>Design Patterns &amp; Proxies</h1>
+        <p class="page-lede">Design patterns are reusable, named solutions to problems that appear again and again in code. This module covers five classic JavaScript patterns (module, singleton, observer, registry, mixin) and then the built-in <code>Proxy</code> object, which lets you intercept property reads, property writes, and even function calls.</p>
+        <div class="chips"><span class="chip">module pattern</span><span class="chip">singleton</span><span class="chip">observer</span><span class="chip">registry</span><span class="chip">mixins</span><span class="chip">Proxy traps</span></div>
+      </header>
+
+      <!-- ==================== 1. MODULE PATTERN ==================== -->
+      <section class="topic" id="module-pattern" data-tags="module pattern,iife,closure,encapsulation,private state,namespace,es modules,import,export">
+        <h2>The Module Pattern: Private State With Closures</h2>
+        <p class="lede">The module pattern hides private variables inside a function scope and returns only a small public interface.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Before modules existed, every <code>var</code> and <code>function</code> in a script file landed in the global scope (the shared space that all scripts on a page can see). Two scripts could accidentally use the same variable name, and the later one would silently overwrite the earlier one. There was also no privacy: any code could reach in and change your internal state.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Globals everywhere">
+            <div class="code-block"><pre><code>// script1.js
+var count = 0;
+function increment() { count++; }
+
+// script2.js, loaded later on the same page
+var count = 100; // silently overwrites script1's count!</code></pre></div>
+            <p>Both files fight over one global <code>count</code>. Whichever script loads last wins, and the bug appears far away from its cause.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Module pattern">
+            <div class="code-block"><pre><code>const counterModule = (() =&gt; {
+  let count = 0; // private, invisible outside
+  return { increment: () =&gt; ++count };
+})();
+
+counterModule.increment(); // the ONLY way in</code></pre></div>
+            <p><code>count</code> lives inside the function scope. Nothing outside can read or overwrite it. Only the returned object is public.</p>
+          </div>
+        </div>
+
+        <h3>The structure (participants)</h3>
+        <p>The pattern has three parts. First, an <strong>IIFE</strong> (Immediately Invoked Function Expression): a function that is defined and called in the same statement, written as <code>(() =&gt; { ... })()</code>. Second, <strong>private members</strong>: variables and helper functions declared inside the IIFE. Third, a <strong>public interface</strong>: the object the IIFE returns. The public methods still see the private members because of a <strong>closure</strong> (a function that remembers the variables from the scope where it was created, even after that scope has finished running).</p>
+
+        <div class="code-block" data-label="module-pattern.js">
+<pre><code>const ChickenModule = (() =&gt; {
+  // private: only code inside this function can see these
+  const eggColor = "white";
+  const cluck = () =&gt; console.log("Cluck Cluck!");
+
+  // public: whatever we return becomes the module's API
+  return {
+    layEgg: () =&gt; {
+      console.log("Laid a", eggColor, "egg."); // closure: still sees eggColor
+      cluck();                                 // closure: still sees cluck
+    },
+  };
+})(); // &lt;- the () at the end runs the function immediately
+
+ChickenModule.layEgg();</code></pre>
+        </div>
+        <div class="output-block">Laid a white egg.
+Cluck Cluck!</div>
+
+        <p>Step by step: line 1 creates an arrow function and calls it at once (the trailing <code>()</code>). While it runs, it creates <code>eggColor</code> and <code>cluck</code>. It then returns an object with one method, <code>layEgg</code>. That object is stored in <code>ChickenModule</code>. When you later call <code>ChickenModule.layEgg()</code>, the closure gives it access to <code>eggColor</code> and <code>cluck</code>, even though the IIFE finished long ago. From outside, <code>ChickenModule.eggColor</code> and <code>ChickenModule.cluck</code> are <code>undefined</code>: they were never put on the returned object.</p>
+
+        <h3>Public and private, side by side</h3>
+        <div class="code-block" data-label="public-private.js">
+<pre><code>const MyModule = (() =&gt; {
+  const privateVariable = "I am private";
+  const privateMethod = () =&gt; "I am a Private Method";
+  return {
+    publicVariable: "I am public",
+    publicMethod: () =&gt; {
+      console.log("calling private method:", privateMethod());
+    },
+  };
+})();
+
+MyModule.publicMethod();
+console.log(MyModule.publicVariable);
+console.log(MyModule.privateVariable); // never exported</code></pre>
+        </div>
+        <div class="output-block">calling private method: I am a Private Method
+I am public
+undefined</div>
+
+        <h3>A private counter</h3>
+        <div class="code-block" data-label="counter.js">
+<pre><code>const counter = (() =&gt; {
+  let count = 0;
+  return {
+    getCount: () =&gt; count,
+    increment: () =&gt; ++count, // ++count returns the NEW value
+  };
+})();
+
+counter.increment();
+counter.increment();
+console.log(counter.getCount()); // 2
+console.log(counter.count);      // undefined: count is not on the object</code></pre>
+        </div>
+        <div class="output-block">2
+undefined</div>
+
+        <div class="callout warn" data-title="Gotcha: ++count vs count++">
+          <p><code>count++</code> returns the old value and then adds 1. <code>++count</code> adds 1 first and returns the new value. If your <code>increment</code> should report the updated count to the caller, use <code>++count</code>. The original course code used <code>count++</code>, which still updates the private variable but returns the stale number.</p>
+        </div>
+
+        <h3>The modern form: ES modules</h3>
+        <p>Today the language has real modules built in. Every file loaded with <code>import</code> / <code>export</code> gets its own scope automatically, so the IIFE wrapper is no longer needed. Anything you do not export is private by default.</p>
+        <div class="code-block" data-label="counter.mjs + app.mjs">
+<pre><code>// counter.mjs
+let count = 0; // module-private: not exported
+export function increment() { return ++count; }
+export function getCount() { return count; }
+
+// app.mjs
+import { increment, getCount } from "./counter.mjs";
+increment();
+console.log(getCount()); // 1</code></pre>
+        </div>
+
+        <h3>Real-world usage</h3>
+        <p>The IIFE module pattern was the backbone of the jQuery plugin era and still appears in older library builds (UMD bundles wrap everything in one big IIFE). Modern equivalents are everywhere: every ES module file, every Node.js module, and configuration objects that expose getters but keep raw data hidden.</p>
+
+        <h3>When NOT to use it</h3>
+        <p>Do not hand-write IIFE modules in a modern codebase. ES modules do the same job with less noise, work with bundler tree-shaking (removing unused exports), and are easier to test. Also avoid the pattern when you need many independent copies of the state: an IIFE runs once, so it gives you exactly one instance. Use a class or a factory function for multiple instances.</p>
+
+        <details class="reveal">
+          <summary>Quick check: what does <code>counter.count</code> return, and why?</summary>
+          <div class="reveal-body"><p>It returns <code>undefined</code>. The variable <code>count</code> lives inside the IIFE's function scope, not on the returned object. Reading a property that does not exist on an object gives <code>undefined</code>. The only way to reach the value is through the exported closure functions, <code>getCount</code> and <code>increment</code>.</p></div>
+        </details>
+      </section>
+
+      <!-- ==================== 2. SINGLETON PATTERN ==================== -->
+      <section class="topic" id="singleton-pattern" data-tags="singleton,single instance,getInstance,shared state,redux store,node require cache,database connection">
+        <h2>The Singleton Pattern: One Instance Only</h2>
+        <p class="lede">A singleton guarantees that a class or module produces exactly one instance, and every caller gets that same instance.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Some resources must exist only once: a database connection, an application-wide store, a logger. If two parts of the app each create their own copy, they stop agreeing with each other (two stores with different data) or waste resources (two open connections). The singleton pattern centralises creation so that the second, third, and hundredth request all receive the object created the first time.</p>
+
+        <h3>The structure (participants)</h3>
+        <p>Two parts. A <strong>private instance holder</strong> (a variable, hidden with a closure or a static property) and a <strong>single access point</strong> (a function such as <code>getInstance</code>) that creates the object on the first call and returns the cached one afterwards. This "create only when first needed" behaviour is called <strong>lazy initialisation</strong>.</p>
+
+        <div class="code-block" data-label="singleton-iife.js">
+<pre><code>const ChickenFarm = (() =&gt; {
+  let instance; // private: holds the one and only object
+
+  const createInstance = () =&gt; ({ totalChickens: 100 });
+
+  return {
+    getInstance: () =&gt; {
+      if (!instance) {
+        instance = createInstance(); // first call: build it
+      }
+      return instance;               // every call: same object
+    },
+  };
+})();
+
+const inst1 = ChickenFarm.getInstance();
+const inst2 = ChickenFarm.getInstance();
+console.log(inst1 === inst2);</code></pre>
+        </div>
+        <div class="output-block">true</div>
+
+        <p>Step by step: the IIFE runs once and creates the private <code>instance</code> variable, which starts as <code>undefined</code>. The first <code>getInstance()</code> call finds <code>!instance</code> true, so it builds the farm object and stores it. The second call finds <code>instance</code> already set and returns the stored object without building a new one. <code>inst1 === inst2</code> is <code>true</code> because <code>===</code> on objects compares identity (are these literally the same object in memory), not contents.</p>
+
+        <h3>The class version</h3>
+        <div class="code-block" data-label="singleton-class.js">
+<pre><code>class DatabaseConnection {
+  constructor() {
+    if (!DatabaseConnection.instance) {
+      this.connection = this.createConnection();
+      DatabaseConnection.instance = this; // remember the first instance
+    }
+    return DatabaseConnection.instance;   // a constructor may return an object
+  }
+  createConnection() {
+    console.log("Creating connection to database");
+    return "I am the database connection object";
+  }
+}
+
+const db1 = new DatabaseConnection(); // builds and logs
+const db2 = new DatabaseConnection(); // returns the cached one, no log
+console.log(db1 === db2);</code></pre>
+        </div>
+        <div class="output-block">Creating connection to database
+true</div>
+
+        <p>This version relies on a JavaScript quirk: if a constructor explicitly returns an object, <code>new</code> hands that object to the caller instead of the freshly created <code>this</code>. The first <code>new DatabaseConnection()</code> finds no <code>DatabaseConnection.instance</code>, so it opens the connection and stores <code>this</code> on the class as a static-style property. The second <code>new</code> call still runs the constructor, but the <code>if</code> is skipped and the cached instance is returned. Note that "Creating connection to database" prints only once.</p>
+
+        <div class="callout tip" data-title="Freeze it">
+          <p>Nothing stops a caller from doing <code>inst1.totalChickens = -5</code> or even <code>DatabaseConnection.instance = null</code>. If the singleton's shape must not change, return <code>Object.freeze(instance)</code>. Freezing makes an object read-only: writes are ignored (or throw a <code>TypeError</code> in strict mode).</p>
+        </div>
+
+        <h3>Real-world usage</h3>
+        <p>The Redux store in a React application is a singleton: one store instance holds all state. The Node.js module system behaves like a singleton factory: <code>require</code> (and <code>import</code>) caches each module after the first load, so repeated imports return the same exports object instead of re-running the file. Database connection pools and loggers are also classic singletons.</p>
+
+        <div class="callout info" data-title="ES modules give you singletons for free">
+          <p>Because module files are cached, <code>export default new ApiClient()</code> already produces a singleton: every importer receives the same instance. You rarely need to hand-write <code>getInstance</code> in modern code.</p>
+        </div>
+
+        <h3>When NOT to use it</h3>
+        <p>A singleton is global state wearing a suit. It creates hidden coupling (any function anywhere may depend on it without saying so in its parameters), and it makes unit tests hard because state leaks from one test into the next. If a component needs a shared service, prefer passing it in as a parameter (dependency injection) so tests can substitute a fake. Reach for a singleton only when the "exactly one" rule is a genuine requirement, not just a convenience.</p>
+
+        <details class="reveal">
+          <summary>Quick check: <code>new DatabaseConnection()</code> is called twice. How many times does "Creating connection to database" print?</summary>
+          <div class="reveal-body"><p>Once. The first call creates the connection and saves <code>this</code> into <code>DatabaseConnection.instance</code>. The second call runs the constructor again, but the <code>if (!DatabaseConnection.instance)</code> test is now false, so <code>createConnection</code> never runs. The constructor then returns the cached instance, which is legal because a constructor that returns an object overrides the default <code>this</code>.</p></div>
+        </details>
+      </section>
+
+      <!-- ==================== 3. OBSERVER PATTERN ==================== -->
+      <section class="topic" id="observer-pattern" data-tags="observer,pub sub,publish subscribe,subscribe,unsubscribe,notify,events,event emitter,dom events,listener">
+        <h2>The Observer Pattern: Subscribe, Unsubscribe, Notify</h2>
+        <p class="lede">The observer pattern lets many objects (observers) register interest in one object (the subject) and get called automatically whenever the subject announces something.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Suppose one piece of data changes and five different parts of the UI must react. Without a pattern, the code that changes the data has to know about all five parts and call each one directly. That is tight coupling: the subject cannot exist without knowing every consumer. The observer pattern inverts this. The subject keeps an anonymous list of callbacks and simply loops over it. Consumers add and remove themselves. The subject never needs to know who is listening.</p>
+
+        <h3>The structure (participants)</h3>
+        <p>A <strong>Subject</strong> holds an array called <code>observers</code> and exposes three methods: <code>subscribe(fn)</code> adds a callback, <code>unsubscribe(fn)</code> removes it, and <code>notify(data)</code> calls every registered callback with the data. An <strong>observer</strong> is just a function (or an object with a <code>notify</code> method) that reacts to the announcement.</p>
+
+        <div class="code-block" data-label="observer.js">
+<pre><code>class Subject {
+  constructor() {
+    this.observers = []; // the list of callback functions
+  }
+  subscribe(fn) {
+    this.observers.push(fn);
+  }
+  unsubscribe(fn) {
+    // keep every observer EXCEPT the one being removed
+    this.observers = this.observers.filter((o) =&gt; o !== fn);
+  }
+  notify(data) {
+    this.observers.forEach((fn) =&gt; fn(data)); // fan out to everyone
+  }
+}
+
+const observer1 = (data) =&gt; console.log(`Observer 1: ${data}`);
+const observer2 = (data) =&gt; console.log(`Observer 2: ${data}`);
+
+const subject = new Subject();
+subject.subscribe(observer1);
+subject.subscribe(observer2);
+
+subject.notify("Breaking: rain tomorrow");
+
+subject.unsubscribe(observer1);
+subject.notify("Second story");</code></pre>
+        </div>
+        <div class="output-block">Observer 1: Breaking: rain tomorrow
+Observer 2: Breaking: rain tomorrow
+Observer 2: Second story</div>
+
+        <p>Step by step: <code>subscribe</code> pushes each function into the array, so after two calls <code>this.observers</code> holds <code>[observer1, observer2]</code>. <code>notify("Breaking: rain tomorrow")</code> loops the array and calls each function with that string, producing the first two lines. <code>unsubscribe(observer1)</code> rebuilds the array with <code>filter</code>, keeping only functions that are not (<code>!==</code>) the one passed in. The second <code>notify</code> therefore reaches only <code>observer2</code>.</p>
+
+        <div class="callout warn" data-title="Gotcha: notify() with no argument">
+          <p>The course code calls <code>subject.notify()</code> with nothing. Each observer then receives <code>undefined</code> and prints <code>Observer 1: undefined</code>. Nothing crashes, but it is a silent bug. Always pass the event data, or give <code>notify</code> a default parameter.</p>
+        </div>
+
+        <div class="callout danger" data-title="Gotcha: anonymous observers cannot be removed">
+          <p><code>unsubscribe</code> compares functions by identity with <code>!==</code>. If you subscribe an inline arrow, <code>subject.subscribe((d) =&gt; console.log(d))</code>, you keep no reference to it, so no later call can ever match and remove it. This is exactly the same rule as <code>removeEventListener</code> in the DOM: store the function in a variable first, subscribe the variable, unsubscribe the same variable. Forgotten observers are a common source of memory leaks.</p>
+        </div>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="dp-arr-accent" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+                <path d="M0,0 L10,4 L0,8 z" fill="var(--accent)"/>
+              </marker>
+              <marker id="dp-arr-muted" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+                <path d="M0,0 L10,4 L0,8 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+            <rect x="40" y="105" width="190" height="90" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="135" y="142" text-anchor="middle" fill="var(--text)" font-size="16" font-weight="bold">Subject</text>
+            <text x="135" y="166" text-anchor="middle" fill="var(--muted)" font-size="12">observers = [fn, fn, fn]</text>
+            <text x="135" y="184" text-anchor="middle" fill="var(--muted)" font-size="12">notify(data)</text>
+
+            <rect x="470" y="28" width="190" height="58" rx="10" fill="var(--surface)" stroke="var(--good)"/>
+            <text x="565" y="53" text-anchor="middle" fill="var(--text)" font-size="14">Observer 1</text>
+            <text x="565" y="72" text-anchor="middle" fill="var(--good)" font-size="11">subscribed</text>
+
+            <rect x="470" y="121" width="190" height="58" rx="10" fill="var(--surface)" stroke="var(--good)"/>
+            <text x="565" y="146" text-anchor="middle" fill="var(--text)" font-size="14">Observer 2</text>
+            <text x="565" y="165" text-anchor="middle" fill="var(--good)" font-size="11">subscribed</text>
+
+            <rect x="470" y="214" width="190" height="58" rx="10" fill="var(--surface)" stroke="var(--border)" opacity="0.55"/>
+            <text x="565" y="239" text-anchor="middle" fill="var(--muted)" font-size="14">Observer 3</text>
+            <text x="565" y="258" text-anchor="middle" fill="var(--muted)" font-size="11">unsubscribed</text>
+
+            <line x1="230" y1="135" x2="466" y2="60" stroke="var(--accent)" stroke-width="2" marker-end="url(#dp-arr-accent)"/>
+            <line x1="230" y1="150" x2="466" y2="150" stroke="var(--accent)" stroke-width="2" marker-end="url(#dp-arr-accent)"/>
+            <line x1="230" y1="165" x2="466" y2="240" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#dp-arr-muted)"/>
+            <text x="340" y="120" fill="var(--accent)" font-size="12">fn(data)</text>
+            <text x="330" y="222" fill="var(--muted)" font-size="12">no call: not in the array</text>
+          </svg>
+          <div class="diagram-caption">notify(data) fans out one call per subscribed observer. Observer 3 unsubscribed, so it is no longer in the array and receives nothing.</div>
+        </div>
+
+        <h3>Observers as objects: a blog and its subscribers</h3>
+        <p>Observers do not have to be bare functions. They can be objects that expose a <code>notify</code> method. The subject then calls <code>subscriber.notify(post)</code> instead of <code>fn(data)</code>.</p>
+        <div class="code-block" data-label="blog.js">
+<pre><code>class Blog {
+  constructor() { this.subscribers = []; }
+  subscribe(subscriber) { this.subscribers.push(subscriber); }
+  unsubscribe(subscriber) {
+    this.subscribers = this.subscribers.filter((s) =&gt; s !== subscriber);
+  }
+  publish(post) {
+    this.subscribers.forEach((subscriber) =&gt; subscriber.notify(post));
+  }
+}
+
+class Subscriber {
+  constructor(name) { this.name = name; }
+  notify(post) {
+    console.log(`${this.name} received: ${post.title}`);
+  }
+}
+
+const captain = new Subscriber("Captain");
+const price = new Subscriber("Price");
+
+const puppyBlog = new Blog();
+puppyBlog.subscribe(captain);
+puppyBlog.subscribe(price);
+puppyBlog.publish({ title: "Off-leash training basics" });
+
+puppyBlog.unsubscribe(captain);
+puppyBlog.publish({ title: "Top 10 dog foods" });</code></pre>
+        </div>
+        <div class="output-block">Captain received: Off-leash training basics
+Price received: Off-leash training basics
+Price received: Top 10 dog foods</div>
+
+        <h3>Live demo</h3>
+        <p>The widget below runs the exact <code>Subject</code> class from this section. Press <strong>Publish headline</strong> and watch the pulse travel to every subscribed reader. Toggle a reader off and it goes dim and silent, because <code>unsubscribe</code> removed its callback from the array.</p>
+
+        <div class="widget" id="dp-observer-widget">
+          <style>
+            #dp-observer-widget .dp-subject {
+              display: flex; align-items: center; justify-content: space-between;
+              gap: 14px; flex-wrap: wrap;
+              border: 1px solid var(--border); border-radius: 8px;
+              background: var(--bg-soft); padding: 12px 16px;
+              transition: box-shadow 0.25s ease, border-color 0.25s ease;
+            }
+            #dp-observer-widget .dp-subject-name { font-weight: 700; }
+            #dp-observer-widget .dp-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+            #dp-observer-widget .dp-card {
+              flex: 1 1 170px; min-width: 160px;
+              border: 1px solid var(--border); border-radius: 8px;
+              background: var(--bg-soft); padding: 10px 12px;
+              transition: box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.25s ease;
+            }
+            #dp-observer-widget .dp-card.dp-off { opacity: 0.45; }
+            #dp-observer-widget .dp-flash { box-shadow: 0 0 0 3px var(--accent); border-color: var(--accent); }
+            #dp-observer-widget .dp-card-head {
+              display: flex; align-items: center; justify-content: space-between;
+              gap: 8px; margin-bottom: 8px;
+            }
+            #dp-observer-widget .dp-card-name { font-weight: 600; font-size: 14px; }
+            #dp-observer-widget .dp-log {
+              height: 96px; overflow-y: auto;
+              border: 1px solid var(--border-soft); border-radius: 6px;
+              padding: 6px 8px; font-family: var(--mono); font-size: 12px;
+              background: var(--code-bg); color: var(--text-soft);
+            }
+            #dp-observer-widget .dp-log-line { margin: 0 0 4px; }
+            #dp-observer-widget .dp-empty { color: var(--muted); font-style: italic; }
+          </style>
+          <div class="widget-title">Observer pattern demo</div>
+          <div class="dp-subject" id="dp-subject">
+            <div>
+              <div class="dp-subject-name">News Publisher (the Subject)</div>
+              <div class="note" id="dp-count">observers: 2</div>
+            </div>
+            <button class="primary" id="dp-publish" type="button">Publish headline</button>
+          </div>
+          <div class="dp-row">
+            <div class="dp-card" id="dp-card-a">
+              <div class="dp-card-head">
+                <span class="dp-card-name">Reader A</span>
+                <button id="dp-toggle-a" type="button">Unsubscribe</button>
+              </div>
+              <div class="dp-log" id="dp-log-a"><div class="dp-empty">no headlines yet</div></div>
+            </div>
+            <div class="dp-card" id="dp-card-b">
+              <div class="dp-card-head">
+                <span class="dp-card-name">Reader B</span>
+                <button id="dp-toggle-b" type="button">Unsubscribe</button>
+              </div>
+              <div class="dp-log" id="dp-log-b"><div class="dp-empty">no headlines yet</div></div>
+            </div>
+            <div class="dp-card dp-off" id="dp-card-c">
+              <div class="dp-card-head">
+                <span class="dp-card-name">Reader C</span>
+                <button id="dp-toggle-c" type="button">Subscribe</button>
+              </div>
+              <div class="dp-log" id="dp-log-c"><div class="dp-empty">no headlines yet</div></div>
+            </div>
+          </div>
+          <p class="note">Publish calls <code>publisher.notify(headline)</code>. Every subscribed reader's callback runs (staggered so you can see the fan-out). Unsubscribed readers are dimmed and receive nothing.</p>
+        </div>
+
+        <h3>Real-world usage</h3>
+        <p>DOM event handling is the observer pattern: <code>button.addEventListener("click", fn)</code> is <code>subscribe</code>, <code>removeEventListener</code> is <code>unsubscribe</code>, and the browser firing the click is <code>notify</code>. Node.js has <code>EventEmitter</code> with <code>on</code> / <code>off</code> / <code>emit</code>. RxJS builds an entire library on observables. WebSocket message handlers, Redux's <code>store.subscribe</code>, and framework event buses all follow the same shape.</p>
+
+        <h3>When NOT to use it</h3>
+        <p>Avoid it when a simple direct call is enough: one caller and one receiver do not need a subscription list. Heavy observer use makes control flow hard to trace, because you can no longer read top to bottom to see what happens after an event. Also be strict about unsubscribing when a component is destroyed. A subject holds references to its observers, so forgotten observers cannot be garbage collected and keep reacting to events from beyond the grave.</p>
+
+        <div class="playground" data-title="Try it: subscribe, notify, unsubscribe">
+<pre class="playground-src">class Subject {
+  constructor() { this.observers = []; }
+  subscribe(fn) { this.observers.push(fn); }
+  unsubscribe(fn) {
+    this.observers = this.observers.filter((o) =&gt; o !== fn);
+  }
+  notify(data) { this.observers.forEach((fn) =&gt; fn(data)); }
+}
+
+const emailAlert = (news) =&gt; console.log("EMAIL:", news);
+const smsAlert   = (news) =&gt; console.log("SMS:  ", news);
+
+const newsDesk = new Subject();
+newsDesk.subscribe(emailAlert);
+newsDesk.subscribe(smsAlert);
+
+newsDesk.notify("Storm warning issued");
+
+newsDesk.unsubscribe(smsAlert);
+newsDesk.notify("Storm warning cancelled");
+
+console.log("observers left:", newsDesk.observers.length);</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: <code>subject.subscribe((d) =&gt; console.log(d))</code>. Can this observer ever be unsubscribed?</summary>
+          <div class="reveal-body"><p>No. <code>unsubscribe</code> removes an observer by comparing function references with <code>!==</code>. The inline arrow function was never stored in a variable, so there is no reference left to pass to <code>unsubscribe</code>, and a new arrow with the same text is still a different function object. Store the function in a variable first, exactly as you must for <code>removeEventListener</code>.</p></div>
+        </details>
+      </section>
+
+      <!-- ==================== 4. REGISTRY PATTERN ==================== -->
+      <section class="topic" id="registry-pattern" data-tags="registry,map,central store,lookup,id,plugin registry,custom elements,service locator,private fields">
+        <h2>The Registry Pattern: A Central Lookup for Objects</h2>
+        <p class="lede">A registry is one central object that stores instances under a key so any part of the app can add, fetch, or remove them by that key.</p>
+
+        <h3>The problem it solves</h3>
+        <p>When many parts of an application need the same instances, the naive answer is to pass arrays of objects through every function call, or to scatter references across globals. Both get messy fast. The registry pattern gives you one well-known place to store and retrieve objects by a unique ID, so distant parts of the code can find an instance without it being threaded through every parameter list.</p>
+
+        <h3>The structure (participants)</h3>
+        <p>The <strong>registry</strong> wraps a <code>Map</code> (a built-in key-to-value collection with <code>set</code>, <code>get</code>, and <code>delete</code>) and exposes a small API: add, get, remove, list. The <strong>entries</strong> are ordinary objects that each carry a unique <code>id</code> used as the key.</p>
+
+        <div class="code-block" data-label="registry.js">
+<pre><code>class Chicken {
+  constructor(id, name, age, breed) {
+    this.id = id;
+    this.name = name;
+    this.age = age;
+    this.breed = breed;
+  }
+}
+
+class ChickenRegistry {
+  #chickens = new Map(); // # makes this field truly private
+
+  addChicken(chicken) {
+    if (!chicken.id) {
+      throw new Error("chicken must have an id");
+    }
+    this.#chickens.set(chicken.id, chicken);
+  }
+  getChicken(id) {
+    return this.#chickens.get(id);
+  }
+  removeChicken(id) {
+    this.#chickens.delete(id);
+  }
+  getAllChickens() {
+    return [...this.#chickens.values()]; // spread the iterator into an array
+  }
+}
+
+const chicken1 = new Chicken(1, "Henry", 2, "Brown Leghorn");
+const chicken2 = new Chicken(2, "Lucy", 3, "White Sussex");
+
+const registry = new ChickenRegistry();
+registry.addChicken(chicken1);
+registry.addChicken(chicken2);
+
+console.log(registry.getChicken(1).name);
+registry.removeChicken(1);
+console.log(registry.getChicken(1));
+console.log(registry.getAllChickens().length);</code></pre>
+        </div>
+        <div class="output-block">Henry
+undefined
+1</div>
+
+        <p>Step by step: <code>#chickens</code> is a <strong>private class field</strong>. The <code>#</code> prefix is enforced by the language itself: code outside the class cannot even mention <code>registry.#chickens</code> without a syntax error. <code>addChicken</code> validates that the entry has an <code>id</code> and throws early if not, then stores it with <code>Map.set(key, value)</code>. <code>getChicken</code> is a plain <code>Map.get</code>, which returns <code>undefined</code> for unknown keys. <code>getAllChickens</code> spreads <code>#chickens.values()</code> (an iterator over the stored objects) into a fresh array, so callers get a copy of the list and cannot mutate the internal Map through it.</p>
+
+        <div class="callout warn" data-title="Gotcha: get on a missing key is silent">
+          <p><code>registry.getChicken(99)</code> returns <code>undefined</code>, it does not throw. If the caller immediately does <code>.name</code> on the result, you get <code>TypeError: Cannot read properties of undefined</code> far from the real cause. Either check the result, or make <code>getChicken</code> throw a clear error for unknown IDs.</p>
+        </div>
+
+        <div class="callout info" data-title="Why a Map and not a plain object?">
+          <p>A <code>Map</code> accepts any key type (numbers stay numbers, objects can be keys), has a real <code>size</code> property, iterates in insertion order, and has no inherited surprise keys such as <code>toString</code>. A plain object converts every key to a string and drags its prototype along.</p>
+        </div>
+
+        <h3>Real-world usage</h3>
+        <p>The browser itself ships a registry: <code>customElements.define("my-tag", MyClass)</code> registers a web component and <code>customElements.get("my-tag")</code> looks it up. Chart.js keeps a registry of controllers, scales, and plugins that you register before use. Dependency injection containers, route tables in web frameworks, and plugin systems (register a plugin by name, look it up when needed) are all registries.</p>
+
+        <h3>When NOT to use it</h3>
+        <p>A registry that everything reads from is close to the <strong>service locator</strong> anti-pattern: dependencies become invisible, because a function's signature no longer tells you what it needs. It also complicates testing (the registry carries state between tests) and can hide lifetime bugs, since the registry keeps strong references and prevents garbage collection of removed-but-forgotten entries. Prefer passing dependencies explicitly for small object graphs. Use a registry when entries are dynamic and open-ended, such as plugins registered at startup.</p>
+      </section>
+
+      <!-- ==================== 5. MIXIN PATTERN ==================== -->
+      <section class="topic" id="mixin-pattern" data-tags="mixin,object.assign,composition,prototype,shared behaviour,multiple inheritance,lodash mixin">
+        <h2>The Mixin Pattern: Copying Behaviour With Object.assign</h2>
+        <p class="lede">A mixin is a plain object full of methods that you copy onto another object or onto a class prototype, adding behaviour without inheritance.</p>
+
+        <h3>The problem it solves</h3>
+        <p>JavaScript classes have single inheritance: a class extends at most one parent. But abilities often cut across the class tree. Pelicans fly and swim, planes fly, fish swim. There is no sensible single parent for "things that fly". A mixin packages one ability as a bag of methods, and you mix it into whichever objects need it, in any combination.</p>
+
+        <h3>The structure (participants)</h3>
+        <p>The <strong>mixin</strong> is an object literal whose methods use <code>this</code> but have no class of their own. The <strong>target</strong> is an instance or a prototype. <code>Object.assign(target, mixin)</code> copies every own enumerable property (here, the methods) from the mixin onto the target.</p>
+
+        <div class="code-block" data-label="mixin.js">
+<pre><code>const fly = {
+  fly() {
+    return `${this.name} flies!!!`;
+  },
+  land() {
+    return `${this.name}, the ${this.species}, returns to earth`;
+  },
+};
+
+class Animal {
+  constructor(name, species) {
+    this.name = name;
+    this.species = species;
+  }
+  greet() {
+    return `${this.name} says hi`;
+  }
+}
+
+const bernie = new Animal("Bernie", "Pelican");
+Object.assign(bernie, fly); // copy fly + land onto this ONE instance
+
+console.log(bernie.fly());
+console.log(bernie.land());
+
+const doris = new Animal("Doris", "Duck");
+// doris.fly(); // TypeError: doris.fly is not a function</code></pre>
+        </div>
+        <div class="output-block">Bernie flies!!!
+Bernie, the Pelican, returns to earth</div>
+
+        <p>Step by step: <code>fly</code> is just an object with two methods. <code>bernie</code> starts as a normal <code>Animal</code> with <code>name</code>, <code>species</code>, and the inherited <code>greet</code>. <code>Object.assign(bernie, fly)</code> copies <code>fly</code> and <code>land</code> directly onto the <code>bernie</code> instance, so <code>console.log(bernie)</code> now shows them as own properties. Inside <code>bernie.fly()</code>, <code>this</code> is <code>bernie</code>, so <code>this.name</code> resolves to "Bernie". <code>doris</code> was never mixed, so she cannot fly: the copy touched one instance only, not the class.</p>
+
+        <h3>Mixing into the prototype instead</h3>
+        <p>If every instance should get the ability, assign onto the class <strong>prototype</strong> (the shared object that all instances inherit methods from).</p>
+        <div class="code-block" data-label="mixin-prototype.js">
+<pre><code>Object.assign(Animal.prototype, fly);
+
+const maya = new Animal("Maya", "Eagle");
+console.log(maya.fly());     // Maya flies!!!
+console.log(new Animal("Pip", "Sparrow").land());
+// Pip, the Sparrow, returns to earth</code></pre>
+        </div>
+        <div class="output-block">Maya flies!!!
+Pip, the Sparrow, returns to earth</div>
+
+        <h3>Real-world usage</h3>
+        <p>lodash exposes <code>_.mixin</code> to bolt your own helpers onto the lodash object. Vue 2 had a <code>mixins</code> option to share component logic (Vue 3 replaced it with composables, partly because of mixin drawbacks). Many libraries internally do <code>Object.assign(SomeClass.prototype, eventsMixin, renderMixin)</code>. Old Backbone.js built its <code>Events</code> ability exactly this way.</p>
+
+        <h3>When NOT to use it, and the gotchas</h3>
+        <p>Mixins create an implicit contract: <code>fly.land()</code> silently requires that the target already has <code>this.name</code> and <code>this.species</code>. Nothing checks this, and a missing property just prints <code>undefined</code>. Name collisions are silent too: if two mixins both define <code>init</code>, the last <code>Object.assign</code> wins with no warning. Remember also that <code>Object.assign</code> copies only own enumerable properties and copies them shallowly (nested objects are shared by reference, not cloned). For anything beyond one or two small ability objects, prefer composition: keep a helper object as a property (<code>this.flyer = new FlightController(this)</code>) so the dependency is visible and testable.</p>
+      </section>
+
+      <!-- ==================== 6. PROXY PATTERN ==================== -->
+      <section class="topic" id="proxy-pattern" data-tags="proxy,new Proxy,handler,target,get trap,set trap,validation,default values,logging,reflect">
+        <h2>The Proxy Pattern: get and set Traps</h2>
+        <p class="lede">A <code>Proxy</code> wraps a target object and lets you run your own code (traps) whenever anyone reads or writes its properties.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Plain property access is invisible: <code>cat.age = -10</code> just happens, with no chance to validate, log, or react. The proxy pattern puts a gatekeeper object in front of the real one. Callers talk to the proxy, and the proxy decides what actually happens: forward the operation, change it, block it, or add side effects. JavaScript bakes this pattern into the language as the built-in <code>Proxy</code> object.</p>
+
+        <h3>The structure (participants)</h3>
+        <p>Three parts. The <strong>target</strong> is the real object being wrapped. The <strong>handler</strong> is an object whose methods are called <strong>traps</strong>: <code>get</code> runs on every property read, <code>set</code> on every property write (there are more, such as <code>has</code>, <code>deleteProperty</code>, and <code>apply</code>). The <strong>proxy</strong> is created with <code>new Proxy(target, handler)</code> and is the object you hand to callers.</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 260" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="dp-arr2" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+                <path d="M0,0 L10,4 L0,8 z" fill="var(--accent)"/>
+              </marker>
+              <marker id="dp-arr3" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+                <path d="M0,0 L10,4 L0,8 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+            <rect x="35" y="90" width="150" height="70" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="110" y="120" text-anchor="middle" fill="var(--text)" font-size="15" font-weight="bold">Your code</text>
+            <text x="110" y="142" text-anchor="middle" fill="var(--muted)" font-size="12">catProxy.age = -10</text>
+
+            <rect x="265" y="55" width="180" height="140" rx="10" fill="var(--surface)" stroke="var(--accent)"/>
+            <text x="355" y="85" text-anchor="middle" fill="var(--accent)" font-size="15" font-weight="bold">Proxy (handler)</text>
+            <text x="355" y="112" text-anchor="middle" fill="var(--text)" font-size="12">get trap: reads</text>
+            <text x="355" y="134" text-anchor="middle" fill="var(--text)" font-size="12">set trap: writes</text>
+            <text x="355" y="156" text-anchor="middle" fill="var(--text)" font-size="12">apply trap: calls</text>
+            <text x="355" y="180" text-anchor="middle" fill="var(--muted)" font-size="11">validate / log / block</text>
+
+            <rect x="520" y="90" width="150" height="70" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="595" y="120" text-anchor="middle" fill="var(--text)" font-size="15" font-weight="bold">Target</text>
+            <text x="595" y="142" text-anchor="middle" fill="var(--muted)" font-size="12">cat { age: 0 }</text>
+
+            <line x1="185" y1="112" x2="261" y2="112" stroke="var(--accent)" stroke-width="2" marker-end="url(#dp-arr2)"/>
+            <line x1="445" y1="112" x2="516" y2="112" stroke="var(--accent)" stroke-width="2" marker-end="url(#dp-arr2)"/>
+            <line x1="516" y1="140" x2="445" y2="140" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#dp-arr3)"/>
+            <line x1="261" y1="140" x2="185" y2="140" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#dp-arr3)"/>
+            <text x="223" y="100" text-anchor="middle" fill="var(--accent)" font-size="11">operation</text>
+            <text x="480" y="100" text-anchor="middle" fill="var(--accent)" font-size="11">forward</text>
+            <text x="350" y="230" text-anchor="middle" fill="var(--muted)" font-size="12">dashed: the (possibly adjusted) result flows back to the caller</text>
+          </svg>
+          <div class="diagram-caption">Callers never touch the target directly. Every read, write, or call passes through the handler's traps, which may validate, log, adjust, or block it.</div>
+        </div>
+
+        <h3>Step 1: a proxy with no traps</h3>
+        <div class="code-block" data-label="proxy-basic.js">
+<pre><code>const cat = {
+  name: "Blue Kitty",
+  age: 7,
+  breed: "Scottish Fold",
+};
+
+const catProxy = new Proxy(cat, {}); // empty handler: no traps
+
+console.log(catProxy.name); // falls straight through to the target</code></pre>
+        </div>
+        <div class="output-block">Blue Kitty</div>
+        <p>With an empty handler, every operation is forwarded to the target unchanged. The proxy behaves like the cat. In DevTools it prints as <code>Proxy(Object)</code> with internal slots <code>[[Handler]]</code>, <code>[[Target]]</code>, and <code>[[IsRevoked]]</code>.</p>
+
+        <h3>Step 2: a get trap</h3>
+        <div class="code-block" data-label="proxy-get.js">
+<pre><code>const trollHandler = {
+  get: function (obj, property) {
+    // obj is the target (cat), property is the name being read
+    return "LOL";
+  },
+};
+
+const trollProxy = new Proxy(cat, trollHandler);
+console.log(trollProxy.age);
+console.log(trollProxy.breed);</code></pre>
+        </div>
+        <div class="output-block">LOL
+LOL</div>
+        <p>Once a <code>get</code> trap exists, it runs on <em>every</em> property read and its return value is what the caller receives. This troll version ignores the target completely. A useful trap forwards the read after doing its extra work:</p>
+
+        <div class="code-block" data-label="proxy-get-logging.js">
+<pre><code>const loggingHandler = {
+  get(obj, property) {
+    console.log(`Accessing ${property} from object`);
+    return obj[property]; // forward to the real object
+  },
+};
+
+const catProxy = new Proxy(cat, loggingHandler);
+console.log(catProxy.age);</code></pre>
+        </div>
+        <div class="output-block">Accessing age from object
+7</div>
+
+        <h3>Step 3: a set trap with validation</h3>
+        <p>The <code>set</code> trap receives <code>(obj, property, value)</code> and runs on every write. This is where you validate.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ The course version: drops writes, no return">
+            <div class="code-block"><pre><code>const handler = {
+  set(obj, property, value) {
+    if (property === "age") {
+      obj[property] = value &lt; 0 ? 0 : value;
+    }
+    // any OTHER property write is silently ignored!
+    // and there is no `return true`
+  },
+};
+const p = new Proxy(cat, handler);
+p.breed = "Sphynx"; // lost: cat.breed never changes
+// in strict mode (all ES modules!) this write THROWS:
+// TypeError: 'set' on proxy: trap returned falsish</code></pre></div>
+            <p>Two bugs: writes to anything except <code>age</code> vanish, and the missing <code>return true</code> makes every write throw in strict mode.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Validate one property, pass the rest through">
+            <div class="code-block"><pre><code>const handler = {
+  set(obj, property, value) {
+    if (property === "age" &amp;&amp; value &lt; 0) {
+      obj[property] = 0;      // clamp bad ages
+    } else {
+      obj[property] = value;  // normal write
+    }
+    return true;              // REQUIRED: signals success
+  },
+};
+const catProxy = new Proxy(cat, handler);
+catProxy.age = -10;
+console.log(cat.age); // 0: the target really changed</code></pre></div>
+            <p>Every property still works, ages are clamped, and <code>return true</code> tells the engine the write succeeded.</p>
+          </div>
+        </div>
+
+        <div class="callout danger" data-title="Always return true from a set trap">
+          <p>A <code>set</code> trap must return a truthy value to report success. Returning nothing means returning <code>undefined</code>, which is falsy. In sloppy script code the write then fails silently. In strict mode, which includes all code inside ES modules and classes, it throws <code>TypeError: 'set' on proxy: trap returned falsish</code>. This is the single most common Proxy bug.</p>
+        </div>
+
+        <h3>Bonus: default values with a get trap</h3>
+        <div class="code-block" data-label="proxy-defaults.js">
+<pre><code>const withDefaults = new Proxy(cat, {
+  get(obj, property) {
+    return property in obj ? obj[property] : "(unknown)";
+  },
+});
+
+console.log(withDefaults.breed);
+console.log(withDefaults.favouriteFood); // no such property</code></pre>
+        </div>
+        <div class="output-block">Scottish Fold
+(unknown)</div>
+
+        <div class="callout tip" data-title="Reflect: the clean way to forward">
+          <p>Instead of <code>obj[property]</code> you can forward with <code>Reflect.get(obj, property)</code> and <code>Reflect.set(obj, property, value)</code>. <code>Reflect</code> is a built-in object whose methods mirror every trap one to one, return the correct success boolean for you (<code>return Reflect.set(...)</code>), and handle edge cases such as getters that depend on the receiver.</p>
+        </div>
+
+        <h3>Real-world usage</h3>
+        <p>Vue 3's entire reactivity system wraps your state in Proxies: the <code>get</code> trap records who is reading (dependency tracking) and the <code>set</code> trap triggers re-renders. MobX 5 does the same for observables. Other common uses: validation layers, logging and auditing property access, feature-flag objects that warn on unknown flags, and API clients where <code>api.users</code> is generated on the fly by a <code>get</code> trap.</p>
+
+        <h3>When NOT to use it</h3>
+        <p>Traps run on every single property access, so proxies are slower than plain objects: keep them out of tight loops and hot paths. <code>Proxy</code> cannot be polyfilled for old engines (this is why Vue 2 had to use <code>Object.defineProperty</code> instead). Identity can bite you: <code>catProxy !== cat</code>, so mixing proxied and raw references breaks <code>===</code> checks and <code>Set</code>/<code>Map</code> lookups. Finally, built-ins with internal slots (<code>Map</code>, <code>Date</code>, private class fields) throw when accessed through a naive proxy, because their methods check the real <code>this</code>.</p>
+
+        <div class="playground" data-title="Try it: get and set traps with validation">
+<pre class="playground-src">const cat = { name: "Blue Kitty", age: 7 };
+
+const catProxy = new Proxy(cat, {
+  get(obj, property) {
+    console.log("reading:", property);
+    return property in obj ? obj[property] : "(no such property)";
+  },
+  set(obj, property, value) {
+    if (property === "age" &amp;&amp; typeof value !== "number") {
+      console.warn("rejected: age must be a number, got", typeof value);
+      return true; // handled (write rejected on purpose)
+    }
+    obj[property] = value;
+    return true;
+  },
+});
+
+console.log(catProxy.name);
+console.log(catProxy.color);
+
+catProxy.age = "seven"; // rejected by the set trap
+catProxy.age = 8;       // accepted
+
+console.log("real target:", JSON.stringify(cat));</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: inside an ES module, <code>catProxy.age = 5</code> throws <code>TypeError: 'set' on proxy: trap returned falsish</code>. What is wrong with the handler?</summary>
+          <div class="reveal-body"><p>The <code>set</code> trap does not <code>return true</code>. ES modules always run in strict mode, and in strict mode a set trap that returns a falsy value (including the implicit <code>undefined</code> of a function with no return) makes the assignment throw. Fix: end the trap with <code>return true</code>, or forward with <code>return Reflect.set(obj, property, value)</code>, which returns the correct boolean for you.</p></div>
+        </details>
+      </section>
+
+      <!-- ==================== 7. APPLY TRAP ==================== -->
+      <section class="topic" id="proxy-apply-trap" data-tags="apply trap,function proxy,intercept call,arguments,argsList,thisArg,spy,timing,reflect.apply">
+        <h2>Proxying Function Calls: The apply Trap</h2>
+        <p class="lede">A Proxy can wrap a function too: the <code>apply</code> trap runs every time the proxied function is called.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Sometimes you want code to run around every call of a function you do not want to edit: log the arguments, measure the time, count calls, warn that the function is deprecated. Because functions are objects in JavaScript, <code>new Proxy(fn, handler)</code> works on them, and the <code>apply</code> trap intercepts the call itself.</p>
+
+        <h3>The trap signature</h3>
+        <p><code>apply(targetFunc, thisArg, argsList)</code> receives three things: <code>targetFunc</code> is the real function being wrapped, <code>thisArg</code> is the <code>this</code> value the call was made with, and <code>argsList</code> is a real array of the arguments. Whatever the trap returns is what the caller receives.</p>
+
+        <h3>Step 1: the broken version (a common first attempt)</h3>
+        <div class="code-block" data-label="apply-broken.js">
+<pre><code>function multiply(a, b) {
+  return a * b;
+}
+
+const handler = {
+  apply: function () {
+    console.log("You ran the function");
+  },
+};
+
+const multiplyProxy = new Proxy(multiply, handler);
+
+console.log(multiplyProxy(2, 3));</code></pre>
+        </div>
+        <div class="output-block">You ran the function
+undefined</div>
+        <p>The trap replaced the call completely. <code>multiply</code> itself never ran, and because the trap returns nothing, the caller gets <code>undefined</code> instead of 6. An apply trap must explicitly run the target and return its result, just as a set trap must return <code>true</code>.</p>
+
+        <h3>Step 2: forward the call and return the result</h3>
+        <div class="code-block" data-label="apply-fixed.js">
+<pre><code>const realHandler = {
+  apply(targetFunc, thisArg, argsList) {
+    console.log("called with", argsList);
+    return targetFunc(...argsList); // run the real function, RETURN its value
+  },
+};
+
+const realProxy = new Proxy(multiply, realHandler);
+
+console.log(realProxy(4, 2));
+console.log(realProxy());</code></pre>
+        </div>
+        <div class="output-block">called with [ 4, 2 ]
+8
+called with []
+NaN</div>
+        <p>Step by step: calling <code>realProxy(4, 2)</code> fires the trap with <code>argsList = [4, 2]</code>. The trap logs, then spreads the array back into a normal call, <code>targetFunc(4, 2)</code>, and returns 8 to the caller. Calling with no arguments still works mechanically: <code>argsList</code> is <code>[]</code>, so <code>multiply(undefined, undefined)</code> returns <code>NaN</code> (<code>undefined * undefined</code>). The trap wraps the call; it does not fix bad inputs unless you make it.</p>
+
+        <div class="callout warn" data-title="Bug in the course notes">
+          <p>The original lesson code logged a variable called <code>args</code> that does not exist (the parameter is named <code>argsList</code>), which throws <code>ReferenceError: args is not defined</code>. It also called <code>targetFunc(...argsList)</code> without <code>return</code>, so the proxied function always returned <code>undefined</code>. Both are worth remembering: name the parameters correctly and always return the target's result.</p>
+        </div>
+
+        <div class="callout tip" data-title="Preserve this with Reflect.apply">
+          <p><code>targetFunc(...argsList)</code> loses the original <code>this</code>. If the wrapped function is a method (for example <code>counter.add</code>), forward with <code>Reflect.apply(targetFunc, thisArg, argsList)</code> so <code>this</code> inside the target stays whatever the caller used.</p>
+        </div>
+
+        <h3>Real-world usage</h3>
+        <p>Test spies work this way: Jest's <code>jest.fn</code> and Sinon spies wrap a function, record every call and its arguments, and forward to the original. Other uses: timing wrappers for profiling, deprecation warnings ("this function moves to v3, use X instead"), simple rate limiting, and audit logs around security-sensitive functions.</p>
+
+        <h3>When NOT to use it</h3>
+        <p>Every call pays the trap overhead, so do not wrap functions that run thousands of times per frame. Wrapped functions also confuse debugging: stack traces gain an extra proxy frame, and <code>fn.name</code> and <code>fn.length</code> readings can surprise callers. For a one-off wrapper, a plain higher-order function (<code>const wrapped = (...a) =&gt; { log(a); return fn(...a); }</code>) is simpler and faster; reserve the apply trap for when you must keep the function's full object behaviour (property reads, <code>instanceof</code>, and so on) intact.</p>
+
+        <div class="playground" data-title="Try it: wrap a function with the apply trap">
+<pre class="playground-src">function multiply(a, b) { return a * b; }
+
+const spy = new Proxy(multiply, {
+  apply(target, thisArg, argsList) {
+    console.log("calling multiply with", argsList);
+    const result = target(...argsList);
+    console.log("result was", result);
+    return result;
+  },
+});
+
+const answer = spy(6, 7);
+console.log("returned to caller:", answer);
+
+spy(); // no args: watch what multiply does with undefined</pre>
+        </div>
+      </section>
+
+      <!-- ==================== 8. DATA BINDING ==================== -->
+      <section class="topic" id="proxy-data-binding" data-tags="data binding,reactivity,set trap,view update,vue 3,reactive,state,one way binding,render">
+        <h2>Data Binding With Proxy: Reactive State</h2>
+        <p class="lede">Data binding keeps the screen (the view) automatically in sync with your data (the state), and a Proxy set trap is the hook that makes it automatic.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Without binding, every place that changes the data must also remember to update the DOM: change the object, then set <code>h1.textContent</code>, in that order, every time, everywhere. Forget one call and the screen shows stale data. The proxy approach moves the view update into the <code>set</code> trap, so "change the data" and "update the view" become one single operation that cannot be forgotten.</p>
+
+        <h3>The setup</h3>
+        <p>An input field and a heading. Whatever you type should appear in the heading instantly.</p>
+        <div class="code-block" data-label="index.html">
+<pre><code>&lt;h1 id="usernameDisplay"&gt;&lt;/h1&gt;
+&lt;input id="usernameInput" /&gt;</code></pre>
+        </div>
+
+        <div class="code-block" data-label="data-binding.js">
+<pre><code>const input = document.querySelector("#usernameInput");
+const h1 = document.querySelector("#usernameDisplay");
+
+const userInfo = { username: "" }; // the state (plain data object)
+
+const handler = {
+  set(obj, property, newValue) {
+    obj[property] = newValue;   // 1) update the data
+    h1.textContent = newValue;  // 2) update the view, automatically
+    return true;
+  },
+};
+
+const userProxy = new Proxy(userInfo, handler);
+
+input.addEventListener("keyup", (evt) =&gt; {
+  userProxy.username = evt.target.value; // write through the PROXY
+});</code></pre>
+        </div>
+
+        <p>Step by step: the state is a plain object, <code>userInfo</code>. The handler's <code>set</code> trap does two jobs on every write: it stores the new value on the target, then pushes the same value into the heading's <code>textContent</code>. The <code>keyup</code> listener fires after each keystroke and assigns the input's current text to <code>userProxy.username</code>. That assignment triggers the trap, so the heading updates on every key press. The data flow is one-way: input event, then proxy write, then view update.</p>
+
+        <div class="callout danger" data-title="Write through the proxy, not the target">
+          <p>The binding only works for writes that go through the proxy. <code>userInfo.username = "x"</code> touches the raw target directly, no trap fires, and the heading goes stale. This is why reactive frameworks hand you the wrapped object and hide the original: if any code keeps a reference to the raw target, reactivity silently breaks. The first version in the course wrote to <code>userInfo</code> inside the listener, which is exactly this bug.</p>
+        </div>
+
+        <div class="callout warn" data-title="Nested objects are not covered">
+          <p><code>new Proxy(state, handler)</code> traps writes to top-level properties only. <code>stateProxy.address.city = "Perth"</code> fires the <code>get</code> trap for <code>address</code>, then writes to the plain inner object with no trap at all. Real reactivity systems solve this by wrapping nested objects in proxies too, lazily, inside the <code>get</code> trap.</p>
+        </div>
+
+        <h3>Real-world usage</h3>
+        <p>This tiny example is the core idea of Vue 3: <code>reactive(state)</code> returns a Proxy whose <code>get</code> trap records which component read which property, and whose <code>set</code> trap re-renders exactly those components. Vue 2 built the same feature on <code>Object.defineProperty</code>, which is why it could not detect newly added properties; <code>Proxy</code> removed that limit. MobX and state libraries with "mutable" APIs use the same trick.</p>
+
+        <h3>When NOT to use it</h3>
+        <p>Do not hand-roll a reactivity system for a real product; frameworks have solved the hard parts (nested state, arrays, batching multiple writes into one render, cleanup). A homemade set trap that touches the DOM also re-renders on every keystroke for every property, with no batching, which gets slow as state grows. Use the hand-made version to understand the mechanism, then use <code>Vue</code>, <code>MobX</code>, or signals in production.</p>
+
+        <div class="playground" data-title="Try it: data binding, simulated (no DOM in this sandbox)">
+<pre class="playground-src">// There is no visible page in this sandbox,
+// so render() logs the "view" as a string instead of touching document.
+const state = { username: "", theme: "dark" };
+
+function render() {
+  console.log(`view updated -&gt; &lt;h1&gt;${state.username}&lt;/h1&gt; (theme: ${state.theme})`);
+}
+
+const stateProxy = new Proxy(state, {
+  set(obj, property, value) {
+    obj[property] = value;
+    render(); // every write re-renders the view
+    return true;
+  },
+});
+
+// simulate someone typing
+stateProxy.username = "A";
+stateProxy.username = "An";
+stateProxy.username = "Anas";
+
+stateProxy.theme = "light";
+
+// writing to the RAW object skips the trap: no render happens
+state.username = "ghost";
+console.log("final state:", JSON.stringify(state), "(no render for ghost!)");</pre>
+        </div>
+      </section>
+
+      <script>
+      (function () {
+        // The same Subject class taught in the observer section.
+        class Subject {
+          constructor() {
+            this.observers = [];
+          }
+          subscribe(fn) {
+            this.observers.push(fn);
+          }
+          unsubscribe(fn) {
+            this.observers = this.observers.filter(function (o) { return o !== fn; });
+          }
+          notify(data) {
+            this.observers.forEach(function (fn) { fn(data); });
+          }
+        }
+
+        var publisher = new Subject();
+        var headlineNo = 0;
+        var stagger = 0; // resets on each publish; spaces out the pulses
+
+        var stories = [
+          "Local hen lays record egg",
+          "New JS framework announced (again)",
+          "Coffee prices fall sharply",
+          "City library adds midnight hours",
+          "Rare pelican spotted downtown"
+        ];
+
+        var countEl = document.getElementById("dp-count");
+        var subjectEl = document.getElementById("dp-subject");
+        var publishBtn = document.getElementById("dp-publish");
+
+        function flash(el) {
+          el.classList.add("dp-flash");
+          setTimeout(function () { el.classList.remove("dp-flash"); }, 450);
+        }
+
+        function updateCount() {
+          countEl.textContent = "observers: " + publisher.observers.length;
+        }
+
+        function makeReader(key) {
+          var card = document.getElementById("dp-card-" + key);
+          var log = document.getElementById("dp-log-" + key);
+          var btn = document.getElementById("dp-toggle-" + key);
+          var subscribed = false;
+
+          // This function IS the observer. We keep the reference so
+          // unsubscribe(onHeadline) can find and remove it later.
+          function onHeadline(headline) {
+            var delay = stagger * 150;
+            stagger += 1;
+            setTimeout(function () {
+              flash(card);
+              var empty = log.querySelector(".dp-empty");
+              if (empty) { empty.remove(); }
+              var line = document.createElement("div");
+              line.className = "dp-log-line";
+              line.textContent = headline;
+              log.appendChild(line);
+              log.scrollTop = log.scrollHeight;
+            }, delay);
+          }
+
+          function setState(on) {
+            subscribed = on;
+            if (on) {
+              publisher.subscribe(onHeadline);
+              card.classList.remove("dp-off");
+              btn.textContent = "Unsubscribe";
+            } else {
+              publisher.unsubscribe(onHeadline);
+              card.classList.add("dp-off");
+              btn.textContent = "Subscribe";
+            }
+            updateCount();
+          }
+
+          btn.addEventListener("click", function () {
+            setState(!subscribed);
+          });
+
+          return { setState: setState };
+        }
+
+        var readerA = makeReader("a");
+        var readerB = makeReader("b");
+        var readerC = makeReader("c");
+
+        readerA.setState(true);
+        readerB.setState(true);
+        readerC.setState(false); // starts dimmed and silent
+
+        publishBtn.addEventListener("click", function () {
+          headlineNo += 1;
+          var headline = "#" + headlineNo + " " + stories[(headlineNo - 1) % stories.length];
+          stagger = 0;
+          flash(subjectEl);
+          publisher.notify(headline); // fan out to every subscribed reader
+        });
+      })();
+      </script>
+    </main>
+  </div>
+</div>
+</body>
+</html>

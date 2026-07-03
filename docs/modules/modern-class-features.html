@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modern Class Features · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">Modern Class Features</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / Modern Class Features</div>
+        <h1>Modern Class Features</h1>
+        <p class="page-lede">How modern JavaScript classes hide their internal data and expose a safe public surface. This module covers getters, setters, public and private fields, private methods, and static initialization blocks.</p>
+        <div class="chips"><span class="chip">encapsulation</span><span class="chip">getters</span><span class="chip">setters</span><span class="chip">#private</span><span class="chip">class fields</span><span class="chip">static blocks</span></div>
+      </header>
+
+      <!-- ================================================== -->
+      <section class="topic" id="encapsulation-overview" data-tags="encapsulation,oop,public,private,class,api,interface">
+        <h2>Encapsulation: The Big Picture</h2>
+        <p class="lede">Encapsulation means a class keeps its internal data hidden and only exposes a small, controlled set of ways to interact with it.</p>
+        <p>Think of a class as a capsule. Inside the capsule there is raw data (numbers, strings, internal helper functions). Outside the capsule there is the rest of your program. <strong>Encapsulation</strong> is the practice of putting a wall between the two. Outside code never touches the raw data directly. It only uses the <strong>public surface</strong>: the methods, getters, and setters that the class chooses to expose.</p>
+        <p>Why is this worth the effort? Three reasons:</p>
+        <ul>
+          <li><strong>Validation.</strong> If every change to a value must pass through one setter (a function that runs when you assign a value), the class can reject bad values. A radius of <code>-99</code> never gets in.</li>
+          <li><strong>Freedom to change.</strong> If outside code only knows the public surface, you can rewrite the internals later without breaking anyone. You can rename a field, cache a result, or store data in a different shape.</li>
+          <li><strong>Smaller mental load.</strong> When you use a class, you only need to learn its public surface, not its internals.</li>
+        </ul>
+        <p>For many years JavaScript classes had no real privacy. Developers used a naming convention (a leading underscore, like <code>_radius</code>) and hoped everyone would respect it. Modern JavaScript (ES2022) finally added true privacy with <code>#</code> fields, private methods, and static initialization blocks. This module walks through each tool in order, from the oldest to the newest.</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg">
+            <!-- outside caller -->
+            <rect x="20" y="100" width="150" height="100" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="95" y="140" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="bold">Calling code</text>
+            <text x="95" y="165" text-anchor="middle" fill="var(--muted)" font-size="12">the rest of your app</text>
+            <!-- class capsule -->
+            <rect x="250" y="20" width="430" height="260" rx="12" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="270" y="48" fill="var(--accent)" font-size="13" font-weight="bold" font-family="monospace">class BankAccount</text>
+            <!-- public surface strip -->
+            <rect x="270" y="65" width="180" height="195" rx="8" fill="var(--surface)" stroke="var(--good)"/>
+            <text x="360" y="90" text-anchor="middle" fill="var(--good)" font-size="12" font-weight="bold">PUBLIC SURFACE</text>
+            <text x="360" y="120" text-anchor="middle" fill="var(--text)" font-size="12" font-family="monospace">get balance</text>
+            <text x="360" y="150" text-anchor="middle" fill="var(--text)" font-size="12" font-family="monospace">set owner(name)</text>
+            <text x="360" y="180" text-anchor="middle" fill="var(--text)" font-size="12" font-family="monospace">deposit(amount)</text>
+            <text x="360" y="230" text-anchor="middle" fill="var(--muted)" font-size="11">visible to everyone</text>
+            <!-- private zone -->
+            <rect x="480" y="65" width="180" height="195" rx="8" fill="var(--surface)" stroke="var(--bad)" stroke-dasharray="6 4"/>
+            <text x="570" y="90" text-anchor="middle" fill="var(--bad)" font-size="12" font-weight="bold">PRIVATE INTERNALS</text>
+            <text x="570" y="120" text-anchor="middle" fill="var(--text)" font-size="12" font-family="monospace">#balance</text>
+            <text x="570" y="150" text-anchor="middle" fill="var(--text)" font-size="12" font-family="monospace">#owner</text>
+            <text x="570" y="180" text-anchor="middle" fill="var(--text)" font-size="12" font-family="monospace">#audit()</text>
+            <text x="570" y="230" text-anchor="middle" fill="var(--muted)" font-size="11">class-only access</text>
+            <!-- allowed arrow -->
+            <line x1="170" y1="125" x2="264" y2="125" stroke="var(--good)" stroke-width="2"/>
+            <polygon points="264,125 252,119 252,131" fill="var(--good)"/>
+            <text x="215" y="112" text-anchor="middle" fill="var(--good)" font-size="11">allowed</text>
+            <!-- blocked arrow -->
+            <line x1="170" y1="180" x2="230" y2="180" stroke="var(--bad)" stroke-width="2" stroke-dasharray="5 4"/>
+            <text x="242" y="186" fill="var(--bad)" font-size="16" font-weight="bold">✕</text>
+            <text x="215" y="205" text-anchor="middle" fill="var(--bad)" font-size="11">direct access to #fields:</text>
+            <text x="215" y="220" text-anchor="middle" fill="var(--bad)" font-size="11">SyntaxError</text>
+          </svg>
+          <div class="diagram-caption">Outside code reaches the class only through its public surface. The private internals (fields and methods starting with <code>#</code>) are sealed off by the language itself.</div>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="getters-computed-properties" data-tags="getter,get,computed property,accessor,fullName,property">
+        <h2>Getters: Computed Properties</h2>
+        <p class="lede">A getter is a function that you read like a normal property: it lets a class compute a value on demand while the caller writes no parentheses.</p>
+        <p>You declare a getter with the <code>get</code> keyword in front of a method name. From the outside it looks exactly like a data property. The whole point of a getter is to <em>act like a property but with function logic behind it</em>.</p>
+
+        <div class="code-block" data-label="getterUser.js">
+<pre><code>class User {
+  constructor(firstName, lastName) {
+    this.firstName = firstName;
+    this.lastName = lastName;
+  }
+
+  get fullName() {
+    return `${this.firstName} ${this.lastName}`;
+  }
+}
+
+const user = new User("John", "Doe");
+console.log(user.fullName); // no parentheses, yet a function ran</code></pre>
+        </div>
+        <div class="output-block">John Doe</div>
+
+        <p>Walk through what happens on the last line, step by step:</p>
+        <ol>
+          <li>The engine sees <code>user.fullName</code> and looks for a property named <code>fullName</code>.</li>
+          <li>It finds an <strong>accessor property</strong> (a property backed by functions instead of a stored value) on <code>User.prototype</code>.</li>
+          <li>It calls the getter function with <code>this</code> set to <code>user</code>.</li>
+          <li>The getter builds the string <code>"John Doe"</code> from the two real fields and returns it.</li>
+        </ol>
+        <p>Nothing named <code>fullName</code> is ever stored. It is recomputed on every read, so it can never go stale. If you later change <code>user.firstName</code>, the next read of <code>user.fullName</code> reflects the change automatically. Getters are perfect for <strong>derived values</strong>: a full name from two name parts, an <code>area</code> from a radius, a <code>total</code> from a list of prices.</p>
+
+        <div class="callout warn" data-title="Classes Are Not Hoisted Like Functions">
+          <p>The original course notes call <code>new User(...)</code> above the <code>class User { ... }</code> declaration. That code throws <code>ReferenceError: Cannot access 'User' before initialization</code>. A function declaration is hoisted (moved up) and usable before its line in the file. A class declaration is not: it sits in the temporal dead zone (the region of code before a declaration where the name exists but must not be touched). Always define the class before you use it.</p>
+        </div>
+
+        <div class="callout info" data-title="Assigning to a Getter-Only Property">
+          <p>If a class has a getter but no matching setter, the property is read-only. In a module or any strict-mode code, <code>user.fullName = "X"</code> then throws a <code>TypeError</code>. In old non-strict scripts the assignment fails silently, which is worse, because the bug hides. Add a setter if you want writes to work.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: getters recompute on every read">
+<pre class="playground-src">class User {
+  constructor(firstName, lastName) {
+    this.firstName = firstName;
+    this.lastName = lastName;
+  }
+  get fullName() {
+    return `${this.firstName} ${this.lastName}`;
+  }
+  get initials() {
+    return this.firstName[0] + "." + this.lastName[0] + ".";
+  }
+}
+
+const user = new User("John", "Doe");
+console.log(user.fullName);  // John Doe
+console.log(user.initials);  // J.D.
+
+user.firstName = "Jane";
+console.log(user.fullName);  // recomputed: Jane Doe</pre>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="setters-validation" data-tags="setter,set,validation,assignment,fullName,split,throw,error">
+        <h2>Setters: Validation on Assignment</h2>
+        <p class="lede">A setter is a function that runs when someone assigns to a property, which makes it the natural place to validate or transform incoming values.</p>
+        <p>You declare a setter with the <code>set</code> keyword. It must take <strong>exactly one parameter</strong> (zero or two parameters is a <code>SyntaxError</code>). When outside code writes <code>obj.prop = value</code>, the engine calls your setter and passes <code>value</code> as that parameter. The caller writes a plain assignment. Your function decides what actually happens.</p>
+
+        <h3>Transforming Input: The fullName Setter</h3>
+        <div class="code-block" data-label="setterUser.js">
+<pre><code>class User {
+  constructor(firstName, lastName) {
+    this.firstName = firstName;
+    this.lastName = lastName;
+  }
+
+  get fullName() {
+    return `${this.firstName} ${this.lastName}`;
+  }
+
+  set fullName(newName) {
+    const [first, last] = newName.split(" ");
+    this.firstName = first;
+    this.lastName = last;
+  }
+}
+
+const user = new User("John", "Doe");
+user.fullName = "Jane Smith";      // this line calls the setter
+console.log(user.firstName);
+console.log(user.lastName);</code></pre>
+        </div>
+        <div class="output-block">Jane
+Smith</div>
+        <p>The setter receives the whole string <code>"Jane Smith"</code>, splits it on the space with <code>split(" ")</code>, and uses array destructuring (unpacking array items into separate variables) to update both real fields at once. One friendly assignment on the outside, two coordinated writes on the inside.</p>
+
+        <h3>Rejecting Bad Input: The Circle Setters</h3>
+        <p>The second classic use of a setter is a <strong>guard</strong>. The <code>Circle</code> class below validates two things: the radius must not be negative, and the color must come from an allowed list stored in a static <code>Set</code> (a collection of unique values shared by the whole class, not by one instance).</p>
+        <div class="code-block" data-label="getterSetterCircle.js">
+<pre><code>class Circle {
+  static allowedColors = new Set(["red", "green", "blue"]);
+
+  constructor(radius, color) {
+    this._radius = radius;
+    this.setColor(color);
+  }
+
+  setColor(newColor) {
+    if (Circle.allowedColors.has(newColor)) {
+      this._color = newColor;
+    } else {
+      throw new Error("That color is not allowed");
+    }
+  }
+
+  get radius() {
+    return this._radius;
+  }
+
+  set radius(value) {
+    if (value &lt; 0) {
+      throw new Error("Radius cannot be negative!");
+    } else {
+      this._radius = value;
+    }
+  }
+
+  get color() {
+    return this._color;
+  }
+
+  set color(newColor) {
+    this.setColor(newColor); // setter reuses the same validation
+  }
+}
+
+const c = new Circle(5, "red");
+c.color = "purple"; // throws: Error: That color is not allowed</code></pre>
+        </div>
+        <p>Two details are worth noticing. First, the constructor calls <code>this.setColor(color)</code>, so the validation also runs when the object is created, not only on later assignments. Second, the <code>set color</code> setter delegates to the same <code>setColor</code> method, so the rule lives in exactly one place.</p>
+
+        <h3>The Classic Setter Trap: Infinite Recursion</h3>
+        <p>Inside a setter you must store the value under a <em>different</em> name than the setter itself. If the setter assigns to its own name, the assignment triggers the setter again, forever.</p>
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Setter calls itself">
+            <div class="code-block"><pre><code>class Circle {
+  set radius(value) {
+    this.radius = value; // triggers this
+                         // same setter!
+  }
+}
+new Circle().radius = 5;
+// RangeError: Maximum call
+// stack size exceeded</code></pre></div>
+            <p><code>this.radius = value</code> is itself an assignment to <code>radius</code>, so the setter re-enters itself until the call stack overflows.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Backing field with a different name">
+            <div class="code-block"><pre><code>class Circle {
+  get radius() {
+    return this._radius;
+  }
+  set radius(value) {
+    this._radius = value; // plain
+                          // data property
+  }
+}</code></pre></div>
+            <p><code>_radius</code> is an ordinary property with no setter attached, so the write lands safely. This backing field is exactly where private <code>#</code> fields will shine later.</p>
+          </div>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: after <code>user.fullName = "Ada Lovelace Byron"</code>, what are <code>firstName</code> and <code>lastName</code>?</summary>
+          <div class="reveal-body"><p><code>firstName</code> is <code>"Ada"</code> and <code>lastName</code> is <code>"Lovelace"</code>. The setter splits on spaces into <code>["Ada", "Lovelace", "Byron"]</code>, and the destructuring <code>const [first, last]</code> only takes the first two items. <code>"Byron"</code> is silently dropped. This is a real weakness of the simple setter: production code should validate the shape of the input, not just split it.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="public-class-fields" data-tags="public fields,class fields,field declaration,static field,default value,instance,prototype">
+        <h2>Public Class Fields</h2>
+        <p class="lede">Public class fields let you declare and initialize instance properties directly in the class body, instead of hiding every default inside the constructor.</p>
+        <p>A <strong>field</strong> is a property declared in the class body, outside any method. Before this syntax existed, every property had to be created by assignment inside the constructor. Fields move the defaults up to the top of the class, where a reader can see the shape of the object at a glance.</p>
+
+        <div class="code-block" data-label="publicFields.js">
+<pre><code>class Cat {
+  static numOfCats = 0; // shared by the class itself
+  name;                 // declared, starts as undefined
+  breed;
+  numLegs = 4;          // per-instance default
+  hasTail = true;
+
+  constructor(name, breed) {
+    this.name = name;
+    this.breed = breed;
+    Cat.numOfCats += 1; // count every cat ever made
+  }
+
+  amputate() {
+    this.numLegs -= 1;
+  }
+}</code></pre>
+        </div>
+
+        <p>How the pieces behave:</p>
+        <ul>
+          <li><code>numLegs = 4</code> and <code>hasTail = true</code> are <strong>instance fields with initializers</strong>. Every <code>new Cat()</code> gets its own fresh copy of these values.</li>
+          <li><code>name;</code> and <code>breed;</code> are declared without a value. They exist on the instance immediately as <code>undefined</code>, and the constructor fills them in. Declaring them is documentation: the class announces its full shape up front.</li>
+          <li><code>static numOfCats = 0</code> is a <strong>static field</strong>. The <code>static</code> keyword attaches it to the class itself (<code>Cat.numOfCats</code>), not to any instance. There is exactly one copy, which makes it perfect for a counter shared across all cats.</li>
+        </ul>
+
+        <p>Timing matters: field initializers run for each new instance, in top-to-bottom order, <em>before</em> the constructor body. So inside the constructor you can already rely on <code>this.numLegs</code> being <code>4</code>. (In a subclass, fields initialize right after the <code>super()</code> call returns.)</p>
+
+        <div class="callout info" data-title="Fields Live on the Instance, Methods on the Prototype">
+          <p>A field like <code>numLegs</code> is copied onto every instance, so <code>Object.hasOwn(cat, "numLegs")</code> is <code>true</code>. A method like <code>amputate</code> is created once and shared through <code>Cat.prototype</code> (the shared object all instances inherit from), so <code>Object.hasOwn(cat, "amputate")</code> is <code>false</code>. That is why changing <code>felix.numLegs</code> never affects another cat.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: instance copies vs the shared static counter">
+<pre class="playground-src">class Cat {
+  static numOfCats = 0;
+  numLegs = 4;
+  constructor(name) {
+    this.name = name;
+    Cat.numOfCats += 1;
+  }
+  amputate() { this.numLegs -= 1; }
+}
+
+const felix = new Cat("Felix");
+const luna = new Cat("Luna");
+
+felix.amputate();
+console.log(felix.numLegs, luna.numLegs); // 3 4: each cat owns its copy
+console.log(Cat.numOfCats);               // 2: one shared counter
+
+console.log(Object.hasOwn(felix, "numLegs"));  // true: field on instance
+console.log(Object.hasOwn(felix, "amputate")); // false: method on prototype</pre>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="private-fields" data-tags="private fields,hash,#,underscore convention,privacy,SyntaxError,encapsulation">
+        <h2>True Privacy with # Fields</h2>
+        <p class="lede">A field whose name starts with # can only be touched inside the class body; the JavaScript parser itself blocks every access from outside.</p>
+        <p>Put a <code>#</code> in front of a field name and it becomes a <strong>private field</strong>. The <code>#</code> is part of the name, so you write <code>this.#radius</code> inside the class. Two hard rules apply:</p>
+        <ul>
+          <li>You must <strong>declare</strong> the private field in the class body (<code>#radius;</code>) before using it. You cannot invent one on the fly with an assignment, the way you can with normal properties.</li>
+          <li>Any mention of <code>obj.#radius</code> <em>outside</em> the class body is a <code>SyntaxError</code>. Not <code>undefined</code>, not a runtime exception you can catch: the file fails to parse, so the program never starts.</li>
+        </ul>
+
+        <div class="code-block" data-label="privateFields.js">
+<pre><code>class Circle {
+  #radius;                 // declaration is required
+
+  constructor(radius) {
+    this.#radius = radius; // fine: we are inside the class
+  }
+
+  getRadius() {
+    return this.#radius;   // fine: still inside the class
+  }
+}
+
+const myCircle = new Circle(10);
+console.log(myCircle.getRadius()); // 10
+console.log(myCircle.radius);      // undefined (no such public property)
+// console.log(myCircle.#radius);  // SyntaxError if uncommented</code></pre>
+        </div>
+        <div class="output-block">10
+undefined</div>
+
+        <p>Notice the middle line: <code>myCircle.radius</code> (without <code>#</code>) is simply a property that does not exist, so it reads as <code>undefined</code>. The private data is not reachable under any public name. <code>JSON.stringify(myCircle)</code> gives <code>{}</code>, <code>Object.keys</code> gives an empty array, and a <code>for...in</code> loop sees nothing. The only doorway is the public method the class chose to provide.</p>
+
+        <h3>Why # Beats the Underscore Convention</h3>
+        <p>Before <code>#</code>, developers marked "please treat this as private" with a leading underscore, like <code>this._radius</code> in the earlier <code>Circle</code>. That is a social agreement, not a rule. The engine does not care about the underscore at all.</p>
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ _underscore: privacy by politeness">
+            <div class="code-block"><pre><code>class Circle {
+  set radius(v) {
+    if (v &lt; 0) throw new Error("No!");
+    this._radius = v;
+  }
+}
+const c = new Circle();
+c.radius = 10;
+c._radius = -99;  // walks straight past
+                  // the validation
+console.log(c._radius); // -99</code></pre></div>
+            <p><code>_radius</code> is an ordinary public property. Any code can read it, overwrite it, or delete it, and every validation rule is bypassed.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ #private: privacy by the language">
+            <div class="code-block"><pre><code>class Circle {
+  #radius;
+  set radius(v) {
+    if (v &lt; 0) throw new Error("No!");
+    this.#radius = v;
+  }
+}
+const c = new Circle();
+c.radius = 10;
+// c.#radius = -99;
+// SyntaxError: rejected before
+// the program even runs</code></pre></div>
+            <p>The parser refuses to compile any outside access to <code>#radius</code>. The setter is now the only way in, so the validation is guaranteed to run.</p>
+          </div>
+        </div>
+
+        <div class="callout tip" data-title="Checking for a Private Field Safely">
+          <p>Inside the class you can ask whether some object really carries the field: <code>static isCircle(obj) { return #radius in obj; }</code>. This <code>in</code> check (called a brand check) returns <code>true</code> only for genuine instances of the class, and it never throws.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what happens when a script contains <code>console.log(myCircle.#radius)</code> at the top level?</summary>
+          <div class="reveal-body"><p>The whole script fails with a <code>SyntaxError</code> before a single line runs. Private-field access is checked at parse time (when the engine reads the source text), not at run time. This is different from <code>myCircle.radius</code>, which parses fine and just evaluates to <code>undefined</code>. A <code>try/catch</code> cannot help you, because no code executes at all.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="private-fields-with-accessors" data-tags="private fields,getters,setters,accessor,validation,radius,bank account,widget,encapsulation inspector">
+        <h2>Combining # Fields with Getters and Setters</h2>
+        <p class="lede">The strongest encapsulation pattern in modern JavaScript: store the real value in a # field, expose reading through a getter, and guard writing through a validating setter.</p>
+        <p>Each earlier tool solves half of the problem. A setter validates, but with a public <code>_radius</code> backing field anyone can bypass it. A <code>#</code> field is sealed, but with only a plain method like <code>getRadius()</code> the class feels clumsy to use. Combine them and you get both: property-style ergonomics on the outside, an unbreakable wall on the inside.</p>
+
+        <div class="code-block" data-label="privateFieldsGettersSetters.js">
+<pre><code>class Circle {
+  #radius;
+
+  constructor(radius) {
+    this.#radius = radius;
+  }
+
+  get radius() {
+    return this.#radius;
+  }
+
+  set radius(newVal) {
+    if (newVal &lt; 0) {
+      throw new Error("Radius cannot be negative!");
+    }
+    this.#radius = newVal;
+  }
+}
+
+const myCircle = new Circle(10);
+myCircle.radius = -99;          // setter throws here
+console.log(myCircle.radius);   // never reached</code></pre>
+        </div>
+        <div class="output-block">Uncaught Error: Radius cannot be negative!</div>
+
+        <p>Trace the failing line. <code>myCircle.radius = -99</code> calls the setter with <code>newVal = -99</code>. The guard condition is true, so the setter throws. A thrown error stops execution immediately: the assignment to <code>#radius</code> never happens, and the <code>console.log</code> below never runs. The object still holds its old, valid radius of <code>10</code>. This is the key promise of the pattern: <strong>the object can never enter an invalid state</strong>.</p>
+
+        <div class="playground" data-title="Try it: catch the throw and inspect the state">
+<pre class="playground-src">class Circle {
+  #radius;
+  constructor(radius) { this.#radius = radius; }
+  get radius() { return this.#radius; }
+  set radius(newVal) {
+    if (newVal &lt; 0) throw new Error("Radius cannot be negative!");
+    this.#radius = newVal;
+  }
+  get area() { return Math.PI * this.#radius ** 2; }
+}
+
+const c = new Circle(10);
+console.log("radius:", c.radius);
+
+c.radius = 20; // valid write goes through the setter
+console.log("radius:", c.radius, "area:", c.area.toFixed(2));
+
+try {
+  c.radius = -99; // invalid write: setter throws
+} catch (err) {
+  console.error("rejected:", err.message);
+}
+console.log("radius is still:", c.radius); // old value survived</pre>
+        </div>
+
+        <div class="widget">
+          <h3 class="widget-title">Encapsulation inspector</h3>
+          <p class="note">A real <code>BankAccount</code> object lives behind these buttons. Its class is shown below. Click each action and watch how the class defends itself in the log. One note: the first button is <em>simulated</em>, because a script that really contains <code>account.#balance</code> outside the class is rejected by the parser before any code runs, so it can never reach this page alive.</p>
+          <div class="code-block" data-label="the class under inspection">
+<pre><code>class BankAccount {
+  #balance = 500;
+  #owner;
+
+  constructor(owner) {
+    this.owner = owner;       // routed through the setter below
+  }
+
+  get balance() {
+    return "$" + this.#balance.toFixed(2);
+  }
+
+  get owner() {
+    return this.#owner;
+  }
+
+  set owner(newName) {
+    if (typeof newName !== "string" || newName.trim() === "") {
+      throw new Error("Owner name cannot be empty");
+    }
+    this.#owner = newName.trim();
+  }
+}
+
+const account = new BankAccount("Sam");</code></pre>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+            <button type="button" id="mcf-btn-private">account.#balance from outside</button>
+            <button type="button" id="mcf-btn-getter" class="primary">account.balance (getter)</button>
+            <button type="button" id="mcf-btn-set-empty">account.owner = ""</button>
+            <button type="button" id="mcf-btn-set-ana">account.owner = "Ana"</button>
+            <button type="button" id="mcf-btn-clear">clear log</button>
+          </div>
+          <div id="mcf-log" style="margin-top:12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);padding:10px 14px;min-height:70px;max-height:240px;overflow-y:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;"></div>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: after <code>c.radius = -99</code> throws inside a <code>try/catch</code>, what does <code>c.radius</code> return?</summary>
+          <div class="reveal-body"><p>The old value (for example <code>10</code>). The setter throws <em>before</em> the line <code>this.#radius = newVal</code>, so the private field is never modified. Catching the error only stops the program from crashing; it does not "complete" the failed assignment. This ordering (validate first, assign last) is what keeps the object permanently valid.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="private-methods" data-tags="private methods,#method,helper,internal,public method,delegation">
+        <h2>Private Methods</h2>
+        <p class="lede">The # prefix also works on methods, so a class can keep its internal helper logic completely hidden from callers.</p>
+        <p>A <strong>private method</strong> is declared like a normal method but with <code>#</code> in front of the name. The same parser rule applies: calling <code>obj.#privateMethod()</code> from outside the class is a <code>SyntaxError</code>. You cannot call a private method directly. But if a <em>public</em> method calls the private method, outside code can reach it indirectly through that public method.</p>
+
+        <div class="code-block" data-label="privateMethods.js">
+<pre><code>class MyClass {
+  #privateMethod() {
+    console.log("PRIVATE METHOD CALLED!!!");
+  }
+
+  publicMethod() {
+    this.#privateMethod(); // allowed: we are inside the class
+  }
+}
+
+const myClass = new MyClass();
+myClass.publicMethod();          // works, prints the message
+// myClass.#privateMethod();     // SyntaxError if uncommented</code></pre>
+        </div>
+        <div class="output-block">PRIVATE METHOD CALLED!!!</div>
+
+        <p>Why hide a method at all? The same reasons you hide data:</p>
+        <ul>
+          <li><strong>Implementation detail.</strong> A payment class may have a public <code>pay(amount)</code> and private helpers <code>#validateCard()</code> and <code>#logTransaction()</code>. Callers should use <code>pay</code>; the steps inside are none of their business.</li>
+          <li><strong>Safe refactoring.</strong> Because no outside code can possibly call <code>#logTransaction</code>, you can rename it, change its parameters, or delete it without searching the rest of the codebase.</li>
+          <li><strong>A smaller public surface.</strong> Editor autocompletion on the object shows only the methods that are meant to be used.</li>
+        </ul>
+
+        <div class="callout tip" data-title="Static Private Members Exist Too">
+          <p>You can combine the keywords: <code>static #cache = new Map()</code> or <code>static #normalize(input) { ... }</code> belong to the class itself and stay invisible from outside. They pair naturally with the static initialization blocks in the next topic.</p>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="static-initialization-blocks" data-tags="static block,static initialization,static,class setup,environment,NODE_ENV,one-time">
+        <h2>Static Initialization Blocks</h2>
+        <p class="lede">A static block is a chunk of setup code inside the class body that runs exactly once, at the moment the class definition is evaluated.</p>
+        <p>Sometimes a static field needs more than one expression to compute: an <code>if/else</code>, a loop, or a <code>try/catch</code>. A <strong>static initialization block</strong>, written as <code>static { ... }</code> inside the class body, gives you a full block of statements for that setup. Inside the block, <code>this</code> refers to the class itself.</p>
+
+        <div class="code-block" data-label="staticInitializationBlocks.js">
+<pre><code>class DatabaseConnection {
+  static connection;
+
+  static {
+    // process.env is Node's map of environment variables;
+    // NODE_ENV commonly holds "production" or "development"
+    if (process.env.NODE_ENV === "production") {
+      this.connection = this.loadProductionConnection();
+    } else {
+      this.connection = this.loadDevelopmentConnection();
+    }
+  }
+
+  static loadProductionConnection() { /* connect to prod DB */ }
+  static loadDevelopmentConnection() { /* connect to local DB */ }
+}</code></pre>
+        </div>
+
+        <p>This is the real use case from the notes: pick the right database connection based on the environment, once, at startup. Step by step:</p>
+        <ol>
+          <li>The engine reaches the <code>class DatabaseConnection</code> statement and evaluates the class body.</li>
+          <li>Static fields and static blocks run top to bottom, in source order. First <code>connection</code> is created as <code>undefined</code>, then the block runs.</li>
+          <li>The block checks <code>process.env.NODE_ENV</code> (this part is Node.js only; browsers have no <code>process</code>) and calls the matching loader through <code>this</code>, which is the class.</li>
+          <li>From then on, every part of the app reads the same ready-made <code>DatabaseConnection.connection</code>. The block never runs again: not for <code>new</code>, not for anything.</li>
+        </ol>
+
+        <p>Other places static blocks earn their keep: building a lookup table from raw data, registering the class with a plugin system, or wrapping risky setup in <code>try/catch</code> so a bad config falls back to defaults. A class may contain <em>several</em> static blocks; they run in order, interleaved with static field initializers. Static blocks can also read and write static <code>#</code> private fields, which makes them the only clean way to compute a private static value that needs multi-step logic.</p>
+
+        <div class="callout warn" data-title="Once Means Once per Class Evaluation">
+          <p>"Runs once" means once each time the <code>class</code> definition itself is evaluated, which for a normal module is once per program. Creating instances never re-runs it. But if you generate classes in a factory function, each generated class runs its own static block once.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: prove the block runs once, before any instance">
+<pre class="playground-src">class Config {
+  static mode;
+  static settings;
+
+  static {
+    const env = "development"; // pretend this is process.env.NODE_ENV
+    this.mode = env;
+    this.settings = env === "production"
+      ? { logLevel: "error", cache: true }
+      : { logLevel: "debug", cache: false };
+    console.log("static block ran, mode =", this.mode);
+  }
+}
+
+console.log(Config.settings);
+
+new Config(); // does the block run again?
+new Config();
+console.log("still only one 'static block ran' line above");</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: you create 5 instances of a class with a static block. How many times does the block run?</summary>
+          <div class="reveal-body"><p>Once, and it already ran before the first instance existed. The block executes when the <code>class</code> definition is evaluated (when the file loads), not when <code>new</code> is called. Instance-level setup belongs in the constructor or in instance field initializers; class-level one-time setup belongs in the static block.</p></div>
+        </details>
+      </section>
+
+      <script>
+      (function () {
+        class BankAccount {
+          #balance = 500;
+          #owner;
+          constructor(owner) {
+            this.owner = owner;
+          }
+          get balance() {
+            return "$" + this.#balance.toFixed(2);
+          }
+          get owner() {
+            return this.#owner;
+          }
+          set owner(newName) {
+            if (typeof newName !== "string" || newName.trim() === "") {
+              throw new Error("Owner name cannot be empty");
+            }
+            this.#owner = newName.trim();
+          }
+        }
+
+        var account = new BankAccount("Sam");
+        var log = document.getElementById("mcf-log");
+        if (!log) return;
+
+        function line(text, kind) {
+          var div = document.createElement("div");
+          div.textContent = text;
+          if (kind === "code") div.style.color = "var(--muted)";
+          else if (kind === "ok") div.style.color = "var(--good)";
+          else if (kind === "err") div.style.color = "var(--bad)";
+          else div.style.color = "var(--info)";
+          log.appendChild(div);
+          log.scrollTop = log.scrollHeight;
+        }
+
+        function on(id, handler) {
+          var el = document.getElementById(id);
+          if (el) el.addEventListener("click", handler);
+        }
+
+        on("mcf-btn-private", function () {
+          line("> account.#balance            // from outside the class", "code");
+          line("✗ SyntaxError: Private field '#balance' must be accessed within its declaring class", "err");
+          line("  (simulated: the parser rejects this at parse time, before the program even starts)", "note");
+        });
+
+        on("mcf-btn-getter", function () {
+          line("> account.balance", "code");
+          line("✓ getter returned: " + account.balance + "  (the raw #balance number stays hidden)", "ok");
+        });
+
+        on("mcf-btn-set-empty", function () {
+          line('> account.owner = ""', "code");
+          try {
+            account.owner = "";
+            line("✓ owner is now: " + account.owner, "ok");
+          } catch (err) {
+            line("✗ " + err.name + ": " + err.message, "err");
+            line('  setter threw before assigning, so owner is still "' + account.owner + '"', "note");
+          }
+        });
+
+        on("mcf-btn-set-ana", function () {
+          line('> account.owner = "Ana"', "code");
+          try {
+            account.owner = "Ana";
+            line('✓ setter accepted the value. account.owner is now "' + account.owner + '"', "ok");
+          } catch (err) {
+            line("✗ " + err.name + ": " + err.message, "err");
+          }
+        });
+
+        on("mcf-btn-clear", function () {
+          log.textContent = "";
+          line('log cleared. current state: owner = "' + account.owner + '", balance getter says ' + account.balance, "note");
+        });
+
+        line('ready. account = new BankAccount("Sam"), with a private #balance of 500.', "note");
+      })();
+      </script>
+    </main>
+  </div>
+</div>
+</body>
+</html>

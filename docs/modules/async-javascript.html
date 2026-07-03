@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Async JavaScript · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">Async JavaScript</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / Async JavaScript</div>
+        <h1>Async JavaScript</h1>
+        <p class="page-lede">How JavaScript handles work that takes time: callbacks, promises, async/await, and the event loop that decides what runs when. This module also covers the professional patterns Promise.all, allSettled, race and any, plus how to build and promisify your own promises.</p>
+        <div class="chips"><span class="chip">callbacks</span><span class="chip">promises</span><span class="chip">async/await</span><span class="chip">event loop</span><span class="chip">fetch</span><span class="chip">Promise.all</span></div>
+      </header>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="callbacks-intro" data-tags="callback,higher-order function,filter,addEventListener,setTimeout,function reference">
+        <h2>Callbacks: Functions You Hand Over</h2>
+        <p class="lede">A callback is a function you pass into another function as an argument, so that the other function can call it later.</p>
+        <p>The name explains the idea: you do not call the function yourself. You hand it over and say "call this back when you need it". Callbacks appear in three main areas of JavaScript, and only one of them is asynchronous (code that finishes later, not immediately).</p>
+        <h3>The three places you meet callbacks</h3>
+        <p><strong>1. Functional programming with arrays (synchronous).</strong> Array methods like <code>filter</code>, <code>map</code> and <code>forEach</code> take a callback and run it once for every element, right away.</p>
+        <p><strong>2. Event-driven programming (runs when something happens).</strong> With <code>addEventListener</code> you register a function. The browser stores it and calls it every time the event fires, for example a click.</p>
+        <p><strong>3. Asynchronous programming (runs later).</strong> Timers such as <code>setTimeout</code>, and network requests, accept a callback that runs after some time has passed or after a response arrives.</p>
+        <div class="code-block" data-label="callbacks.js">
+<pre><code>// 1. Functional programming: the inner function IS the callback
+const nums = [1, 2, 3, 4, 5, 6];
+
+const evens = nums.filter(function (num) {
+  return num % 2 === 0;      // filter calls this once per element
+});
+console.log(evens);
+
+// 2. Event-driven programming: run a function WHEN something happens
+const btn = document.querySelector("#btn");
+
+function sayHi() {
+  alert("Hello!");
+}
+btn.addEventListener("click", sayHi);   // pass the reference, not sayHi()
+
+// 3. Asynchronous programming: run a function LATER
+setTimeout(sayHi, 3000);    // "wait 3 seconds, THEN call sayHi"</code></pre>
+        </div>
+        <div class="output-block">[2, 4, 6]</div>
+        <div class="callout warn" data-title="Reference, not call">
+          <p>Write <code>addEventListener("click", sayHi)</code>, never <code>addEventListener("click", sayHi())</code>. With the parentheses, <code>sayHi()</code> runs immediately and its return value (<code>undefined</code>) is what gets registered. You would see the alert once, at page load, and never on click.</p>
+        </div>
+        <p>Why do callbacks matter so much? JavaScript is single-threaded: it runs one piece of code at a time. Callbacks let the program react to clicks, timers and server responses without stopping everything else while it waits. The first two use cases (array methods and events) will always be written with callbacks. For asynchronous work, modern code prefers promises, which the rest of this module builds up to.</p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="callback-hell" data-tags="callback hell,pyramid of doom,nesting,single threaded,fs.readFile,error-first callback">
+        <h2>Callback Hell (the Pyramid of Doom)</h2>
+        <p class="lede">When asynchronous task 2 depends on task 1, callbacks force you to nest task 2 inside task 1's callback, and the code collapses into a deeply indented pyramid.</p>
+        <p>Remember: JavaScript has one call stack (the structure that tracks which function is currently running). If it paused and waited for a download, the whole page would freeze. So asynchronous APIs say: "start the work, keep going, and call me back when it is done". That works well for one task. It becomes painful when tasks depend on each other.</p>
+        <h3>Sequential requests with callbacks</h3>
+        <div class="code-block" data-label="nested-requests.js">
+<pre><code>// Pseudo-code with an old-style AJAX library.
+// Request 2 cannot start until request 1 finishes,
+// so it must live INSIDE request 1's callback.
+
+ajaxLibrary.get("/page1", function (data1) {
+  console.log("Got page 1");
+
+  ajaxLibrary.get("/page2", function (data2) {
+    console.log("Got page 2");
+
+    ajaxLibrary.get("/page3", function (data3) {
+      console.log("Got page 3");
+      // ...and the pyramid keeps growing to the right
+    });
+  });
+});</code></pre>
+        </div>
+        <h3>The real thing: Node.js file reading</h3>
+        <p>Node's <code>fs.readFile</code> uses the error-first callback convention: the callback always receives <code>(err, data)</code>, and you must check <code>err</code> yourself at every level.</p>
+        <div class="code-block" data-label="readfile-hell.js">
+<pre><code>const fs = require("fs");   // Node.js file system module
+
+fs.readFile("./file1.txt", "utf8", function (err, data) {
+  if (err) throw err;                    // error check number 1
+  console.log("File 1 " + data);
+
+  fs.readFile("./file2.txt", "utf8", function (err, data) {
+    if (err) throw err;                  // error check number 2 (repeated!)
+    console.log("File 2 " + data);
+
+    fs.readFile("./file3.txt", "utf8", function (err, data) {
+      if (err) throw err;                // error check number 3 (again!)
+      console.log("File 3 " + data);
+    });
+  });
+});</code></pre>
+        </div>
+        <h3>Why this style hurts</h3>
+        <p><strong>Readability.</strong> The code grows to the right instead of downward. Following the order of events means reading inside-out.</p>
+        <p><strong>Error handling.</strong> Every level repeats its own <code>if (err)</code> check. It is very easy to forget one, and there is no single place that catches everything.</p>
+        <p><strong>Inversion of control.</strong> You hand your function to a library and must trust it to call your callback correctly: once, with the right arguments, at the right time.</p>
+        <div class="callout info" data-title="Where this module goes next">
+          <p>Promises (next topic) and async/await were designed exactly to fix these three problems: flat code, one error handler for a whole chain, and a standard object you control instead of a callback you give away.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="promise-intro" data-tags="promise,pending,fulfilled,rejected,resolved,settled,fetch,PromiseState,PromiseResult">
+        <h2>Promises and Their Three States</h2>
+        <p class="lede">A promise is an object that represents a one-time guarantee of a future value: "I do not have the result yet, but I will either give you a value or an error."</p>
+        <p>The easiest way to see a real promise is <code>fetch</code>, the built-in function for HTTP requests. <code>fetch</code> does not block and does not return data. It starts the request and instantly returns a <em>promise object</em> that will hold the result later.</p>
+        <div class="code-block" data-label="first-promise.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+
+// fetch starts the request and returns a Promise IMMEDIATELY
+const request = fetch(`${BASE_URL}/1`);
+
+console.log(request);   // inspect it before the server replies</code></pre>
+        </div>
+        <div class="output-block">Promise { &lt;pending&gt; }
+
+// a moment later, expanded in Chrome DevTools:
+//   [[PromiseState]]:  "fulfilled"
+//   [[PromiseResult]]: Response</div>
+        <h3>The three states</h3>
+        <p><strong>Pending</strong> is the starting state. The work has begun but there is no value yet.</p>
+        <p><strong>Fulfilled</strong> (also called resolved) means the work finished successfully. The promise now holds a value, for example the HTTP <code>Response</code> object.</p>
+        <p><strong>Rejected</strong> means the work failed. The promise now holds a reason, usually an <code>Error</code> object. If your WiFi is off, the fetch promise rejects with <code>TypeError: Failed to fetch</code>.</p>
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Promise state machine">
+            <defs>
+              <marker id="async-arr1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+            <!-- entry arrow -->
+            <text x="18" y="122" font-size="12" fill="var(--muted)" font-family="monospace">new Promise(...)</text>
+            <text x="18" y="138" font-size="12" fill="var(--muted)" font-family="monospace">fetch(...)</text>
+            <line x1="30" y1="150" x2="72" y2="150" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#async-arr1)"/>
+            <!-- pending -->
+            <rect x="75" y="115" width="160" height="70" rx="10" fill="var(--surface)" stroke="var(--info)" stroke-width="2"/>
+            <text x="155" y="145" text-anchor="middle" font-size="16" font-weight="bold" fill="var(--info)">PENDING</text>
+            <text x="155" y="167" text-anchor="middle" font-size="11.5" fill="var(--muted)">no value yet</text>
+            <!-- settled bracket -->
+            <rect x="440" y="12" width="245" height="266" rx="12" fill="none" stroke="var(--border)" stroke-dasharray="6 5"/>
+            <text x="562" y="295" text-anchor="middle" font-size="12" fill="var(--muted)">settled: final, can never change again</text>
+            <!-- fulfilled -->
+            <rect x="465" y="35" width="195" height="70" rx="10" fill="var(--surface)" stroke="var(--good)" stroke-width="2"/>
+            <text x="562" y="65" text-anchor="middle" font-size="16" font-weight="bold" fill="var(--good)">FULFILLED</text>
+            <text x="562" y="87" text-anchor="middle" font-size="11.5" fill="var(--muted)">holds a value</text>
+            <!-- rejected -->
+            <rect x="465" y="185" width="195" height="70" rx="10" fill="var(--surface)" stroke="var(--bad)" stroke-width="2"/>
+            <text x="562" y="215" text-anchor="middle" font-size="16" font-weight="bold" fill="var(--bad)">REJECTED</text>
+            <text x="562" y="237" text-anchor="middle" font-size="11.5" fill="var(--muted)">holds a reason (error)</text>
+            <!-- arrows -->
+            <path d="M235,132 C330,105 370,95 460,74" fill="none" stroke="var(--good)" stroke-width="1.8" marker-end="url(#async-arr1)"/>
+            <text x="330" y="93" font-size="12.5" fill="var(--good)" font-family="monospace">resolve(value)</text>
+            <path d="M235,168 C330,195 370,205 460,226" fill="none" stroke="var(--bad)" stroke-width="1.8" marker-end="url(#async-arr1)"/>
+            <text x="330" y="218" font-size="12.5" fill="var(--bad)" font-family="monospace">reject(reason)</text>
+          </svg>
+          <div class="diagram-caption">A promise starts pending and moves exactly once, to fulfilled or to rejected. After that it is settled and frozen.</div>
+        </div>
+        <div class="callout info" data-title="Settled means final">
+          <p>Once a promise leaves pending, it can never change state again. A fulfilled promise stays fulfilled with the same value forever. This is why a promise is called a <em>one-time</em> guarantee, and why you can attach handlers to it even long after it settled.</p>
+        </div>
+        <div class="playground" data-title="Try it: watch a promise change state">
+<pre class="playground-src">// fetch starts a network request and returns a Promise at once.
+const p = fetch("https://pokeapi.co/api/v2/pokemon/1");
+
+console.log("A. just after calling fetch:", p);  // still pending
+
+p.then((response) =&gt; {
+  console.log("B. the promise is now fulfilled");
+  console.log("C. HTTP status:", response.status);
+  return response.json();   // parsing the body is ALSO async
+}).then((data) =&gt; {
+  console.log("D. name:", data.name, "| id:", data.id);
+});
+
+console.log("E. this line runs before B, C and D");</pre>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="then-and-catch" data-tags="then,catch,response,json,rejection,handler,fetch response object">
+        <h2>Consuming Promises with .then and .catch</h2>
+        <p class="lede">Every promise has a <code>.then</code> method for the success path and a <code>.catch</code> method for the failure path, and both accept callbacks.</p>
+        <p>The callback you give to <code>.then</code> runs when the promise becomes fulfilled, and it receives the resolved value. The callback you give to <code>.catch</code> runs when the promise becomes rejected, and it receives the reason (the error).</p>
+        <div class="code-block" data-label="then-catch.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+const url = `${BASE_URL}/1`;
+
+fetch(url)
+  .then(function (response) {
+    // runs only if the promise is FULFILLED
+    console.log("Resolved!", response.status);   // 200
+    return response.json();    // extracting the body returns ANOTHER promise
+  })
+  .then(function (data) {
+    console.log(data.name);    // "bulbasaur"
+  })
+  .catch(function (err) {
+    // runs if the promise is REJECTED (for example: no internet)
+    console.log("SOMETHING WENT WRONG!");
+    console.log(err);          // TypeError: Failed to fetch
+  });</code></pre>
+        </div>
+        <h3>What fetch actually resolves with</h3>
+        <p><code>fetch</code> does not resolve with your data. It resolves with a <code>Response</code> object that describes the HTTP reply:</p>
+        <div class="output-block">Response {
+  body: ReadableStream,
+  headers: Headers,
+  ok: true,            // true when status is 200-299
+  status: 200,
+  url: "https://pokeapi.co/api/v2/pokemon/1",
+  ...
+}</div>
+        <p>To get the JSON body you call <code>response.json()</code>. Reading the body is itself asynchronous, so <code>json()</code> returns a new promise, which is why the example above needs a second <code>.then</code>.</p>
+        <div class="callout warn" data-title="fetch only rejects on network failure">
+          <p>A common surprise: an HTTP error like 404 or 500 does <em>not</em> reject the fetch promise. The server did reply, so the promise fulfills with a <code>Response</code> whose <code>ok</code> property is <code>false</code>. The promise rejects only when the request could not complete at all (DNS failure, no connection, CORS block). If you care about 404s, check <code>response.ok</code> or <code>response.status</code> yourself.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="promise-chaining" data-tags="promise chaining,flatten,return promise,catch once,sequential requests,pyramid of doom fix">
+        <h2>Promise Chaining: Flatten the Pyramid</h2>
+        <p class="lede">If you return a promise from inside a <code>.then</code> callback, the next <code>.then</code> in the chain waits for that promise, so dependent requests become a flat, readable list.</p>
+        <p>This is the single most important promise rule. <code>.then</code> always returns a new promise. If your callback returns a plain value, the next <code>.then</code> receives that value. If your callback returns a <em>promise</em>, the chain pauses until that promise settles and the next <code>.then</code> receives its resolved value.</p>
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Callback-hell style, even with promises">
+            <div class="code-block"><pre><code>fetch(`${BASE_URL}/1`)
+  .then((res1) =&gt; {
+    console.log("RESPONSE 1", res1);
+    fetch(`${BASE_URL}/2`)
+      .then((res2) =&gt; {
+        console.log("RESPONSE 2", res2);
+        fetch(`${BASE_URL}/3`)
+          .then((res3) =&gt; {
+            console.log("RESPONSE 3", res3);
+          })
+          .catch((err) =&gt; console.log(err));
+      })
+      .catch((err) =&gt; console.log(err));
+  })
+  .catch((err) =&gt; console.log(err));</code></pre></div>
+            <p>Nesting <code>.then</code> inside <code>.then</code> rebuilds the pyramid of doom, and every level needs its own <code>.catch</code>.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Flat chain: return the next promise">
+            <div class="code-block"><pre><code>fetch(`${BASE_URL}/1`)
+  .then((res1) =&gt; {
+    console.log("RESPONSE 1", res1);
+    return fetch(`${BASE_URL}/2`);   // return!
+  })
+  .then((res2) =&gt; {
+    console.log("RESPONSE 2", res2);
+    return fetch(`${BASE_URL}/3`);   // return!
+  })
+  .then((res3) =&gt; {
+    console.log("RESPONSE 3", res3);
+  })
+  .catch((err) =&gt; console.log("ERR!", err));</code></pre></div>
+            <p>The code grows downward and reads like a story. One <code>.catch</code> at the end covers every step.</p>
+          </div>
+        </div>
+        <p>The flat chain guarantees order: request 2 does not start until request 1 has finished. The console always shows RESPONSE 1, then 2, then 3.</p>
+        <h3>One .catch for the whole chain</h3>
+        <p>When any promise in the chain rejects, JavaScript skips every remaining <code>.then</code> and jumps directly to the nearest <code>.catch</code>. Watch what happens when step 3 returns a fetch to a URL that does not exist:</p>
+        <div class="code-block" data-label="broken-chain.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+
+fetch(`${BASE_URL}/1`)
+  .then((res) =&gt; {
+    console.log("response 1", res.status);
+    return fetch(`${BASE_URL}/2`);
+  })
+  .then((res) =&gt; {
+    console.log("response 2", res.status);
+    return fetch(`${BASE_URL}/3`);
+  })
+  .then((res) =&gt; {
+    console.log("response 3", res.status);
+    return fetch("https://nope.nope");   // this fetch REJECTS
+  })
+  .then((res) =&gt; {
+    console.log("response 4", res.status);   // SKIPPED entirely
+  })
+  .catch((err) =&gt; {
+    console.log("CHAIN BROKEN:", err);       // the code jumps here
+  });</code></pre>
+        </div>
+        <div class="output-block">response 1 200
+response 2 200
+response 3 200
+CHAIN BROKEN: TypeError: Failed to fetch</div>
+        <div class="playground" data-title="Try it: chain two PokeAPI requests">
+<pre class="playground-src">const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+
+fetch(`${BASE_URL}/1`)
+  .then((res) =&gt; res.json())
+  .then((pokemon) =&gt; {
+    console.log("first:", pokemon.name, "(id " + pokemon.id + ")");
+    // returning the next fetch keeps the chain sequential
+    return fetch(`${BASE_URL}/2`);
+  })
+  .then((res) =&gt; res.json())
+  .then((pokemon) =&gt; {
+    console.log("second:", pokemon.name, "(id " + pokemon.id + ")");
+    // EXPERIMENT: change this URL to "https://nope.nope"
+    // and watch the chain jump to .catch
+    return fetch(`${BASE_URL}/3`);
+  })
+  .then((res) =&gt; res.json())
+  .then((pokemon) =&gt; {
+    console.log("third:", pokemon.name, "(id " + pokemon.id + ")");
+  })
+  .catch((err) =&gt; console.log("caught:", err.message));</pre>
+        </div>
+        <details class="reveal">
+          <summary>Quick check: in the broken-chain example, why is "response 4" never printed, and why is only one .catch needed?</summary>
+          <div class="reveal-body"><p>The fetch to <code>https://nope.nope</code> rejects, so the promise returned by that <code>.then</code> also rejects. A rejected promise skips every following <code>.then</code> handler, so the "response 4" callback is dead code in this run. The rejection travels down the chain until it finds a rejection handler, which is the single <code>.catch</code> at the end. That is why one <code>.catch</code> can protect requests 1, 2, 3 and 4 at the same time.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="event-loop" data-tags="event loop,call stack,web apis,microtask queue,task queue,macrotask,setTimeout order,concurrency model">
+        <h2>The Event Loop: Microtasks and Tasks</h2>
+        <p class="lede">The event loop is the mechanism that decides when your callbacks actually run: when the call stack is empty, it drains all promise callbacks (microtasks) first, and only then takes one timer or event callback (task).</p>
+        <p>Four pieces work together. The <strong>call stack</strong> runs the current code, one frame per running function. <strong>Web APIs</strong> are browser features that do the waiting for you: timers, network requests, DOM events. The <strong>microtask queue</strong> holds callbacks from promises (<code>.then</code>, <code>.catch</code>, <code>await</code> continuations). The <strong>task queue</strong> (also called the callback or macrotask queue) holds <code>setTimeout</code>, <code>setInterval</code> and event callbacks. The event loop's rule: whenever the stack becomes empty, run every waiting microtask, then take exactly one task, then repeat.</p>
+        <div class="code-block" data-label="classic-order.js">
+<pre><code>console.log("1");
+setTimeout(() =&gt; console.log("2"), 0);
+Promise.resolve().then(() =&gt; console.log("3"));
+console.log("4");</code></pre>
+        </div>
+        <div class="output-block">1
+4
+3
+2</div>
+        <p>Even with a 0 ms delay, the timer callback prints last. The synchronous lines run first (1, 4). Then the stack is empty, so the microtask (3) runs before the task (2). Step through the exact same script below and watch each move.</p>
+
+        <div class="widget" id="async-el-widget">
+          <style>
+            #async-el-widget .async-el-grid {
+              display: grid;
+              grid-template-columns: 1.25fr 0.95fr 1.15fr;
+              grid-template-rows: auto auto auto;
+              grid-template-areas:
+                "code stack webapi"
+                "code stack micro"
+                "code stack task";
+              gap: 10px;
+              margin-bottom: 12px;
+            }
+            #async-el-widget .async-el-code    { grid-area: code; }
+            #async-el-widget .async-zone-stack { grid-area: stack; }
+            #async-el-widget .async-zone-web   { grid-area: webapi; }
+            #async-el-widget .async-zone-micro { grid-area: micro; }
+            #async-el-widget .async-zone-task  { grid-area: task; }
+            @media (max-width: 760px) {
+              #async-el-widget .async-el-grid {
+                grid-template-columns: 1fr;
+                grid-template-areas: "code" "stack" "webapi" "micro" "task";
+              }
+            }
+            #async-el-widget .async-el-code {
+              background: var(--code-bg);
+              border: 1px solid var(--code-border);
+              border-radius: 8px;
+              padding: 10px 8px;
+              font-family: var(--mono);
+              font-size: 12px;
+              line-height: 1.7;
+            }
+            #async-el-widget .async-el-line {
+              padding: 2px 8px;
+              border-radius: 5px;
+              border-left: 3px solid transparent;
+              white-space: pre-wrap;
+              word-break: break-word;
+              color: var(--text-soft);
+            }
+            #async-el-widget .async-el-line.on {
+              background: var(--surface-2);
+              border-left-color: var(--accent);
+              color: var(--text);
+            }
+            #async-el-widget .async-zone {
+              border: 1px solid var(--border);
+              border-radius: 8px;
+              background: var(--bg-soft);
+              padding: 8px 10px;
+              min-height: 78px;
+              display: flex;
+              flex-direction: column;
+            }
+            #async-el-widget .async-zone-h {
+              font-size: 11px;
+              font-weight: 700;
+              text-transform: uppercase;
+              letter-spacing: 0.05em;
+              margin-bottom: 6px;
+            }
+            #async-el-widget .async-zone-h small {
+              display: block;
+              font-weight: 400;
+              text-transform: none;
+              letter-spacing: 0;
+              color: var(--muted);
+              font-size: 10.5px;
+            }
+            #async-el-widget .async-zone-stack .async-zone-h { color: var(--accent); }
+            #async-el-widget .async-zone-web   .async-zone-h { color: var(--info); }
+            #async-el-widget .async-zone-micro .async-zone-h { color: var(--good); }
+            #async-el-widget .async-zone-task  .async-zone-h { color: var(--warn); }
+            #async-el-widget .async-zone-body {
+              display: flex;
+              flex-direction: column;
+              gap: 5px;
+              flex: 1;
+            }
+            #async-el-widget .async-zone-stack .async-zone-body {
+              flex-direction: column-reverse;
+              justify-content: flex-start;
+              min-height: 150px;
+            }
+            #async-el-widget .async-zone-body:empty::after {
+              content: "(empty)";
+              color: var(--muted);
+              font-size: 11px;
+              font-style: italic;
+            }
+            #async-el-widget .async-chip {
+              font-family: var(--mono);
+              font-size: 11px;
+              padding: 4px 8px;
+              border-radius: 6px;
+              background: var(--surface-2);
+              border: 1px solid var(--border);
+              border-left-width: 3px;
+              color: var(--text);
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            #async-el-widget .async-chip.k-stack { border-left-color: var(--accent); }
+            #async-el-widget .async-chip.k-web   { border-left-color: var(--info); }
+            #async-el-widget .async-chip.k-micro { border-left-color: var(--good); }
+            #async-el-widget .async-chip.k-task  { border-left-color: var(--warn); }
+            #async-el-widget .async-chip.is-new  { animation: asyncPop 0.35s ease; }
+            @keyframes asyncPop {
+              from { transform: scale(0.85); opacity: 0.3; }
+              to   { transform: scale(1); opacity: 1; }
+            }
+            #async-el-widget .async-el-console {
+              border: 1px dashed var(--border);
+              border-radius: 8px;
+              background: var(--code-bg);
+              font-family: var(--mono);
+              font-size: 12px;
+              padding: 8px 12px;
+              min-height: 54px;
+              margin-bottom: 10px;
+            }
+            #async-el-widget .async-el-console .h {
+              font-size: 10.5px;
+              text-transform: uppercase;
+              letter-spacing: 0.07em;
+              color: var(--muted);
+              font-family: var(--sans);
+              margin-bottom: 4px;
+            }
+            #async-el-widget .async-el-narration {
+              border-left: 3px solid var(--accent);
+              background: var(--surface-2);
+              border-radius: 0 8px 8px 0;
+              padding: 9px 12px;
+              font-size: 13.5px;
+              color: var(--text-soft);
+              min-height: 40px;
+              margin-bottom: 12px;
+            }
+            #async-el-widget .async-el-controls {
+              display: flex;
+              align-items: center;
+              gap: 10px;
+              flex-wrap: wrap;
+            }
+            #async-el-widget .async-el-stepnum {
+              font-size: 12px;
+              color: var(--muted);
+              font-family: var(--mono);
+            }
+            #async-el-widget button:disabled {
+              opacity: 0.45;
+              cursor: not-allowed;
+            }
+          </style>
+          <div class="widget-title">Event loop visualizer</div>
+          <p class="note" style="margin-top:0">The script on the left runs one move per step. Watch how blocks travel between the call stack, the Web APIs area and the two queues, and in which order the console fills up.</p>
+          <div class="async-el-grid">
+            <div class="async-el-code" id="async-el-code" aria-label="Script being executed"></div>
+            <div class="async-zone async-zone-stack">
+              <div class="async-zone-h">Call Stack <small>runs now · last in, first out</small></div>
+              <div class="async-zone-body" id="async-el-stack"></div>
+            </div>
+            <div class="async-zone async-zone-web">
+              <div class="async-zone-h">Web APIs <small>browser timers / fetch</small></div>
+              <div class="async-zone-body" id="async-el-web"></div>
+            </div>
+            <div class="async-zone async-zone-micro">
+              <div class="async-zone-h">Microtask Queue <small>promise callbacks · drained first</small></div>
+              <div class="async-zone-body" id="async-el-micro"></div>
+            </div>
+            <div class="async-zone async-zone-task">
+              <div class="async-zone-h">Task Queue <small>setTimeout callbacks · one per turn</small></div>
+              <div class="async-zone-body" id="async-el-task"></div>
+            </div>
+          </div>
+          <div class="async-el-console">
+            <div class="h">console</div>
+            <div id="async-el-out"></div>
+          </div>
+          <div class="async-el-narration" id="async-el-narration"></div>
+          <div class="async-el-controls">
+            <button type="button" class="primary" id="async-el-step">Step ▸</button>
+            <button type="button" id="async-el-play">Auto-play</button>
+            <button type="button" id="async-el-reset">Reset</button>
+            <span class="async-el-stepnum" id="async-el-stepnum"></span>
+          </div>
+        </div>
+
+        <div class="callout tip" data-title="The one-line rule to remember">
+          <p>When the call stack empties, the event loop drains <em>all</em> microtasks (promise callbacks) before it takes even <em>one</em> task (timer or event callback). That is the whole reason <code>Promise.resolve().then(...)</code> beats <code>setTimeout(..., 0)</code>.</p>
+        </div>
+        <details class="reveal">
+          <summary>Quick check: in what order do these logs print? <code>console.log("start"); setTimeout(() =&gt; console.log("timeout"), 0); Promise.resolve().then(() =&gt; console.log("p1")).then(() =&gt; console.log("p2")); console.log("end");</code></summary>
+          <div class="reveal-body"><p><code>start, end, p1, p2, timeout</code>. The synchronous lines run first. When the stack is empty, the event loop drains the microtask queue completely: <code>p1</code> runs, and its <code>.then</code> schedules <code>p2</code> as a <em>new</em> microtask, which also runs before any task. Only after the microtask queue is fully empty does the timer callback print <code>timeout</code>.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="async-await-basics" data-tags="async,await,syntactic sugar,pause,non-blocking,pending promise,async function returns promise">
+        <h2>async and await</h2>
+        <p class="lede"><code>async</code> and <code>await</code> are language keywords that let you write promise code that looks synchronous, line by line, without <code>.then</code> blocks.</p>
+        <h3>async: the function now returns a promise</h3>
+        <p>Putting <code>async</code> before a function guarantees that it returns a promise. If the function returns a plain value, JavaScript wraps that value in a fulfilled promise automatically.</p>
+        <div class="code-block" data-label="async-keyword.js">
+<pre><code>function hello() {
+  return "Hi";
+}
+
+async function helloAsync() {
+  return "Hi";
+}
+
+console.log(hello());        // "Hi"
+console.log(helloAsync());   // Promise { &lt;fulfilled&gt;: "Hi" }
+
+helloAsync().then((value) =&gt; console.log(value));   // "Hi"</code></pre>
+        </div>
+        <h3>await: pause this function until the promise settles</h3>
+        <p><code>await</code> can only be used inside an <code>async</code> function (or at the top level of a module). It pauses the function at that line, waits for the promise to fulfill, and then evaluates to the resolved value. In other words, <code>await</code> unwraps the promise for you.</p>
+        <div class="code-block" data-label="await-keyword.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+
+// The .then way
+function getFirstPokemonThen() {
+  fetch(`${BASE_URL}/1`).then((res) =&gt; {
+    console.log(res);
+  });
+}
+
+// The await way: same behaviour, flat code
+async function getFirstPokemon() {
+  const result = await fetch(`${BASE_URL}/1`);   // pause HERE until fulfilled
+  console.log(result);                            // Response { status: 200, ... }
+}</code></pre>
+        </div>
+        <div class="callout danger" data-title="The classic mistake: forgetting await">
+          <p>Without <code>await</code>, nothing waits. The variable receives the pending promise itself, not the value:</p>
+          <p><code>const result = fetch(url); console.log(result);</code> prints <code>Promise { &lt;pending&gt; }</code>. If you ever see <code>Promise { &lt;pending&gt; }</code> where you expected data, a missing <code>await</code> is almost always the cause.</p>
+        </div>
+        <h3>await pauses the function, not the program</h3>
+        <p>A frequent question: if <code>await</code> pauses, does it block JavaScript? No. <code>await</code> pauses only the current async function and gives control back to the event loop. The rest of the program keeps running. When the promise settles, the function resumes as a microtask.</p>
+        <div class="code-block" data-label="non-blocking.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+
+async function demo() {
+  console.log("demo start");
+  const res = await fetch(`${BASE_URL}/1`);
+  console.log("after await (inside demo)");    // runs later
+}
+
+demo();
+console.log("after demo() call");              // runs BEFORE the await finishes</code></pre>
+        </div>
+        <div class="output-block">demo start
+after demo() call
+after await (inside demo)</div>
+        <h3>Rewriting a whole chain with await</h3>
+        <p>Four dependent requests become four plain lines. This does exactly what the <code>.then</code> chain did; under the hood the engine still builds the same promise chain. That is why people call async/await syntactic sugar (nicer syntax for the same machinery). One extra benefit: <code>res1</code>, <code>res2</code>, <code>res3</code> and <code>res4</code> all live in the same scope, so a later line can still use an earlier result.</p>
+        <div class="code-block" data-label="four-pokemon.js">
+<pre><code>async function getFourPokemon() {
+  const res1 = await fetch(`${BASE_URL}/1`);
+  console.log("RESPONSE 1", res1);
+
+  const res2 = await fetch(`${BASE_URL}/2`);
+  console.log("RESPONSE 2", res2);
+
+  const res3 = await fetch(`${BASE_URL}/3`);
+  console.log("RESPONSE 3", res3);
+
+  const res4 = await fetch(`${BASE_URL}/4`);
+  console.log("RESPONSE 4", res4);
+}</code></pre>
+        </div>
+        <div class="playground" data-title="Try it: async/await with the PokeAPI">
+<pre class="playground-src">async function getPokemon(id) {
+  const res = await fetch(`https://pokeapi.co/api/v2/pokemon/${id}`);
+  const data = await res.json();
+  return data.name;    // wrapped into a promise automatically
+}
+
+async function main() {
+  console.log("before await");
+  const name = await getPokemon(1);
+  console.log("got:", name);
+  const name2 = await getPokemon(2);
+  console.log("then got:", name2);
+}
+
+main();
+console.log("this prints before any fetch finishes");</pre>
+        </div>
+        <details class="reveal">
+          <summary>Quick check: an async function contains <code>console.log("A"); await somePromise; console.log("B");</code> and after calling it we run <code>console.log("C")</code>. What is the print order?</summary>
+          <div class="reveal-body"><p><code>A, C, B</code>. Calling the function runs it synchronously up to the first <code>await</code>, so <code>A</code> prints immediately. At the <code>await</code>, the function is suspended and control returns to the caller, so <code>C</code> prints. When the promise fulfills, the rest of the function is resumed as a microtask and <code>B</code> prints. This is the same order as the <code>demo()</code> example above.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="async-await-error-handling" data-tags="try catch,async error handling,unhandled rejection,throw,await rejected promise">
+        <h2>Error Handling in Async Functions: try...catch</h2>
+        <p class="lede">When you <code>await</code> a promise that rejects, the rejection is thrown as an exception at that line, so you handle it with an ordinary <code>try...catch</code> block.</p>
+        <p>This is the async/await equivalent of the single <code>.catch</code> at the end of a chain. Wrap the awaits in one <code>try</code> block. If any of them rejects, execution jumps straight into <code>catch</code>, skipping the remaining lines of the <code>try</code> block.</p>
+        <div class="code-block" data-label="try-catch.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+
+async function getFourPokemon() {
+  try {
+    const res1 = await fetch(`${BASE_URL}/1`);
+    console.log("response 1:", res1.status);
+
+    const res2 = await fetch(`${BASE_URL}/2`);
+    console.log("response 2:", res2.status);
+
+    const res3 = await fetch("https://nope.nope");   // rejects!
+    console.log("response 3:", res3.status);          // skipped
+
+    const res4 = await fetch(`${BASE_URL}/4`);        // never even starts
+    console.log("response 4:", res4.status);
+  } catch (e) {
+    console.log("FETCH WENT WRONG!");
+    console.log(e);    // TypeError: Failed to fetch
+  }
+}
+
+getFourPokemon();</code></pre>
+        </div>
+        <div class="output-block">response 1: 200
+response 2: 200
+FETCH WENT WRONG!
+TypeError: Failed to fetch</div>
+        <h3>What happens without try...catch</h3>
+        <p>If nothing handles the rejection, the async function stops at the failing <code>await</code> and its returned promise rejects. The browser reports an <em>unhandled promise rejection</em> (in Node this can terminate the process). Any code after the failing line inside the function never runs.</p>
+        <div class="callout tip" data-title="Two valid places to catch">
+          <p>You do not have to catch inside the function. Because every async function returns a promise, the caller can handle failure instead: <code>getFourPokemon().catch((e) =&gt; console.log("handled:", e))</code>. Catch inside when the function can recover by itself; catch at the call site when the caller should decide what failure means.</p>
+        </div>
+        <div class="playground" data-title="Try it: catch a failing fetch">
+<pre class="playground-src">async function fetchFakeWebsite() {
+  try {
+    const res = await fetch("https://this-site-does-not-exist.nope");
+    console.log("never reached:", res.status);
+  } catch (e) {
+    console.log("SOMETHING WENT WRONG...");
+    console.log(e.name + ": " + e.message);
+  }
+  console.log("the function continues normally after catch");
+}
+
+fetchFakeWebsite();
+
+// EXPERIMENT: remove the try/catch and run again.
+// You should see an unhandled promise rejection instead.</pre>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="sequential-vs-parallel" data-tags="sequential,parallel,in series,await in loop,race condition,independent requests,performance">
+        <h2>Sequential vs Parallel Requests</h2>
+        <p class="lede">Awaiting requests one by one runs them in series (total time is the sum), while starting them all first runs them in parallel (total time is the slowest one), so choose based on whether the requests depend on each other.</p>
+        <h3>Parallel with plain promises</h3>
+        <p>Three fetches written as separate statements start almost at the same moment. They are independent and effectively race each other:</p>
+        <div class="code-block" data-label="parallel-then.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+const results = [];
+
+fetch(`${BASE_URL}/1`).then((res) =&gt; {
+  results.push(res);
+  console.log("REQUEST 1 FINISHED!");
+});
+fetch(`${BASE_URL}/2`).then((res) =&gt; {
+  results.push(res);
+  console.log("REQUEST 2 FINISHED!");
+});
+fetch(`${BASE_URL}/3`).then((res) =&gt; {
+  results.push(res);
+  console.log("REQUEST 3 FINISHED!");
+});
+
+console.log("WAITING FOR REQUESTS TO COMPLETE");   // prints first!</code></pre>
+        </div>
+        <p>Warning: the order inside <code>results</code> is <em>not</em> guaranteed. Whichever response arrives first is pushed first. If request 3 is faster than request 1, the array becomes <code>[res3, res1, res2]</code>. This unpredictability is a race condition.</p>
+        <h3>Parallel with async/await</h3>
+        <p>An <code>await</code> inside a function only pauses <em>that function</em>. So calling three async functions back to back also runs the requests in parallel:</p>
+        <div class="code-block" data-label="parallel-async.js">
+<pre><code>const results = [];
+
+async function getPokemon(num) {
+  const res = await fetch(`${BASE_URL}/${num}`);   // pauses only THIS call
+  results.push(res);
+  console.log(`REQUEST ${num} FINISHED!`);
+}
+
+getPokemon(1);   // starts, pauses at await, returns a pending promise
+getPokemon(2);   // starts immediately after
+getPokemon(3);   // all three now wait on the network at the same time</code></pre>
+        </div>
+        <h3>The pattern to choose on purpose</h3>
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Sequential await for independent requests">
+            <div class="code-block"><pre><code>// each fetch waits for the previous one
+// total time = t1 + t2 + t3
+const res1 = await fetch(`${BASE_URL}/1`);
+const res2 = await fetch(`${BASE_URL}/2`);
+const res3 = await fetch(`${BASE_URL}/3`);</code></pre></div>
+            <p>These requests do not need each other, yet each one waits for the previous to finish. Three 300 ms requests cost about 900 ms.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Parallel with Promise.all">
+            <div class="code-block"><pre><code>// all fetches start at once
+// total time = the slowest single request
+const [res1, res2, res3] = await Promise.all([
+  fetch(`${BASE_URL}/1`),
+  fetch(`${BASE_URL}/2`),
+  fetch(`${BASE_URL}/3`),
+]);</code></pre></div>
+            <p>All three start immediately and <code>Promise.all</code> waits for the batch. Three 300 ms requests cost about 300 ms, and the results come back in a fixed order.</p>
+          </div>
+        </div>
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sequential versus parallel timelines">
+            <defs>
+              <marker id="async-arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+            <text x="40" y="32" font-size="14.5" font-weight="bold" fill="var(--text)">Sequential: await one request at a time</text>
+            <text x="112" y="66" text-anchor="end" font-size="11.5" fill="var(--muted)" font-family="monospace">req 1</text>
+            <rect x="120" y="50" width="140" height="22" rx="5" fill="var(--info)" opacity="0.85"/>
+            <text x="112" y="96" text-anchor="end" font-size="11.5" fill="var(--muted)" font-family="monospace">req 2</text>
+            <rect x="260" y="80" width="140" height="22" rx="5" fill="var(--info)" opacity="0.85"/>
+            <text x="112" y="126" text-anchor="end" font-size="11.5" fill="var(--muted)" font-family="monospace">req 3</text>
+            <rect x="400" y="110" width="140" height="22" rx="5" fill="var(--info)" opacity="0.85"/>
+            <line x1="120" y1="148" x2="540" y2="148" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#async-arr2)"/>
+            <text x="550" y="152" font-size="12" fill="var(--muted)">total ≈ 900 ms</text>
+
+            <line x1="40" y1="175" x2="660" y2="175" stroke="var(--border)" stroke-dasharray="4 5"/>
+
+            <text x="40" y="207" font-size="14.5" font-weight="bold" fill="var(--text)">Parallel: start all three, then Promise.all</text>
+            <text x="112" y="241" text-anchor="end" font-size="11.5" fill="var(--muted)" font-family="monospace">req 1</text>
+            <rect x="120" y="225" width="140" height="22" rx="5" fill="var(--good)" opacity="0.85"/>
+            <text x="112" y="271" text-anchor="end" font-size="11.5" fill="var(--muted)" font-family="monospace">req 2</text>
+            <rect x="120" y="255" width="112" height="22" rx="5" fill="var(--good)" opacity="0.85"/>
+            <text x="112" y="301" text-anchor="end" font-size="11.5" fill="var(--muted)" font-family="monospace">req 3</text>
+            <rect x="120" y="285" width="126" height="22" rx="5" fill="var(--good)" opacity="0.85"/>
+            <line x1="120" y1="323" x2="260" y2="323" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#async-arr2)"/>
+            <text x="270" y="327" font-size="12" fill="var(--muted)">total ≈ 300 ms (the slowest request)</text>
+          </svg>
+          <div class="diagram-caption">Same three requests, two shapes of time. Sequential adds the durations; parallel costs only the longest one.</div>
+        </div>
+        <div class="callout info" data-title="Sequential is not always wrong">
+          <p>If step 2 needs data from step 1 (for example, the first response contains the URL for the second request), sequential <code>await</code> is the correct and only choice. Reach for parallel only when the requests are independent of each other.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="promise-all" data-tags="Promise.all,parallel batch,fail fast,array of promises,order preserved">
+        <h2>Promise.all: All or Nothing</h2>
+        <p class="lede"><code>Promise.all</code> takes an array of promises and returns one new promise that fulfills with an array of all the results, or rejects as soon as any single input promise rejects.</p>
+        <p>Two rules define it. On success, the result array is in the <em>same order</em> as the input array, no matter which request finished first. On failure, it is fail-fast: the first rejection settles the whole batch immediately, and the other results are discarded.</p>
+        <div class="code-block" data-label="promise-all.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+
+// NOTE: the requests START here, while the array is being built
+const lotsOfFetchCalls = [
+  fetch(`${BASE_URL}/1`),
+  fetch(`${BASE_URL}/2`),
+  fetch(`${BASE_URL}/3`),
+  fetch(`${BASE_URL}/4`),
+  fetch(`${BASE_URL}/5`),
+  fetch(`${BASE_URL}/6`),
+];
+
+// Style 1: .then / .catch
+Promise.all(lotsOfFetchCalls)
+  .then((results) =&gt; {
+    console.log("Promise.all() is done and resolved!");
+    console.log(results);    // 6 Response objects, in input order
+  })
+  .catch((e) =&gt; {
+    console.log("ONE of the promises was rejected, so the batch failed.");
+    console.log(e);
+  });
+
+// Style 2: async/await with try/catch
+async function getLotsOfPokemon() {
+  try {
+    const results = await Promise.all(lotsOfFetchCalls);
+    console.log("All done!", results.length, "responses");
+  } catch (e) {
+    console.log("One failed!", e);
+  }
+}
+getLotsOfPokemon();</code></pre>
+        </div>
+        <div class="callout warn" data-title="Two gotchas">
+          <p><strong>Fail-fast:</strong> if even one of the six requests rejects, <code>Promise.all</code> rejects and you get <em>none</em> of the successful results. When partial success is acceptable, use <code>Promise.allSettled</code> instead (next topic).</p>
+          <p><strong>The array starts the work:</strong> each <code>fetch(...)</code> call fires the moment the array is created. <code>Promise.all</code> does not start anything; it only waits for promises that are already running.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="promise-allsettled" data-tags="Promise.allSettled,status,fulfilled,rejected,value,reason,partial failure">
+        <h2>Promise.allSettled: The Full Report</h2>
+        <p class="lede"><code>Promise.allSettled</code> waits for every promise to finish, success or failure, and fulfills with an array of outcome objects; it does not reject when some inputs fail.</p>
+        <p>Compare the two batch tools. <code>Promise.all</code> is strict: everyone succeeds or the batch rejects. <code>Promise.allSettled</code> is an observer: it always waits for all of them and then hands you a report. Each entry in the report has a <code>status</code> of <code>"fulfilled"</code> (with a <code>value</code>) or <code>"rejected"</code> (with a <code>reason</code>).</p>
+        <div class="code-block" data-label="all-settled.js">
+<pre><code>async function allSettledDemo() {
+  const GITHUB_BASE_URL = "https://api.github.com";
+
+  const p1 = fetch(`${GITHUB_BASE_URL}/users/elie`);          // valid
+  const p2 = fetch(`${GITHUB_BASE_URL}/users/joelburton`);    // valid
+  const p3 = fetch("http://definitelynotarealsite.com");      // network error
+  const p4 = fetch(`${GITHUB_BASE_URL}/users/colt`);          // valid
+  const p5 = fetch("http://definitelynotarealsite.com");      // network error
+
+  // runs in parallel, never throws for failed inputs
+  const results = await Promise.allSettled([p1, p2, p3, p4, p5]);
+  console.log(results);
+
+  // separate the successes from the failures
+  const successes = results
+    .filter((r) =&gt; r.status === "fulfilled")
+    .map((r) =&gt; r.value);
+
+  const errors = results
+    .filter((r) =&gt; r.status === "rejected")
+    .map((r) =&gt; r.reason);
+
+  console.log(`Successful: ${successes.length}`);   // 3
+  console.log(`Failed: ${errors.length}`);          // 2
+}
+
+allSettledDemo();</code></pre>
+        </div>
+        <div class="output-block">[
+  { status: "fulfilled", value: Response },
+  { status: "fulfilled", value: Response },
+  { status: "rejected",  reason: TypeError: Failed to fetch },
+  { status: "fulfilled", value: Response },
+  { status: "rejected",  reason: TypeError: Failed to fetch }
+]
+Successful: 3
+Failed: 2</div>
+        <div class="callout tip" data-title="When to reach for allSettled">
+          <p>Use it when partial failure is acceptable: loading six widgets on a dashboard, sending notifications to many users, or checking several mirrors. One broken item should not throw away the five that worked. Because it never rejects for failed inputs, a <code>.catch</code> is only needed for truly invalid input (for example, passing a non-iterable).</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="promise-race-any" data-tags="Promise.race,Promise.any,AggregateError,timeout pattern,first settled,first fulfilled,fallback servers">
+        <h2>Promise.race and Promise.any</h2>
+        <p class="lede">Both take an array of promises and settle early: <code>race</code> mirrors whichever promise settles first (success or failure), while <code>any</code> waits for the first success and only fails if every promise fails.</p>
+        <h3>Promise.race: the fastest settles it, either way</h3>
+        <div class="code-block" data-label="promise-race.js">
+<pre><code>const BASE_URL = "https://pokeapi.co/api/v2/pokemon";
+
+const lotsOfFetchCalls = [
+  fetch(`${BASE_URL}/1`),
+  fetch(`${BASE_URL}/2`),
+  fetch(`${BASE_URL}/3`),
+];
+
+Promise.race(lotsOfFetchCalls)
+  .then((winner) =&gt; {
+    // runs once, with the FIRST response that settled
+    console.log("We have a winner!", winner.url);
+  })
+  .catch((err) =&gt; {
+    // if the FIRST settled promise was a rejection, the race rejects
+    console.log("The fastest one failed:", err);
+  });</code></pre>
+        </div>
+        <p>The classic real-world use of <code>race</code> is a timeout: race a fetch against a timer promise that rejects after 3 seconds. If the timer wins, you know the request took too long.</p>
+        <h3>Promise.any: the first success wins</h3>
+        <div class="code-block" data-label="promise-any.js">
+<pre><code>Promise.any([
+  fetch(`${BASE_URL}/1`),
+  fetch(`${BASE_URL}/2`),
+  fetch(`${BASE_URL}/3`),
+])
+  .then((winner) =&gt; {
+    // the first FULFILLED promise; earlier rejections are ignored
+    console.log("Winner:", winner.url);
+  })
+  .catch((err) =&gt; {
+    // only if ALL of them reject
+    console.log("All promises were rejected", err);   // AggregateError
+  });</code></pre>
+        </div>
+        <p>When every input rejects, <code>Promise.any</code> rejects with an <code>AggregateError</code>, a special error whose <code>errors</code> property is an array holding each individual rejection reason.</p>
+        <h3>The scenario that separates them</h3>
+        <p>Request A takes 100 ms and fails. Request B takes 200 ms and succeeds. <code>Promise.race([A, B])</code> rejects, because A settled first and race does not care that it failed. <code>Promise.any([A, B])</code> fulfills with B, because any ignores failures while at least one promise can still succeed.</p>
+        <p>A practical use of <code>any</code> is service redundancy: ask three mirror servers for the same resource and take whichever answers successfully first. A dead mirror is simply ignored.</p>
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Comparison of the four promise combinators">
+            <rect x="15" y="15" width="325" height="140" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="35" y="45" font-size="15" font-weight="bold" fill="var(--accent)" font-family="monospace">Promise.all</text>
+            <circle cx="42" cy="72" r="4" fill="var(--good)"/>
+            <text x="55" y="76" font-size="12.5" fill="var(--text)">fulfills when ALL fulfill</text>
+            <text x="55" y="93" font-size="12" fill="var(--muted)">value: array of results, input order</text>
+            <circle cx="42" cy="117" r="4" fill="var(--bad)"/>
+            <text x="55" y="121" font-size="12.5" fill="var(--text)">rejects on the FIRST rejection</text>
+            <text x="55" y="138" font-size="12" fill="var(--muted)">fail-fast, other results discarded</text>
+
+            <rect x="360" y="15" width="325" height="140" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="380" y="45" font-size="15" font-weight="bold" fill="var(--accent)" font-family="monospace">Promise.allSettled</text>
+            <circle cx="387" cy="72" r="4" fill="var(--good)"/>
+            <text x="400" y="76" font-size="12.5" fill="var(--text)">fulfills when ALL have settled</text>
+            <text x="400" y="93" font-size="12" fill="var(--muted)">value: [{status, value | reason}, ...]</text>
+            <circle cx="387" cy="117" r="4" fill="var(--bad)"/>
+            <text x="400" y="121" font-size="12.5" fill="var(--text)">never rejects for failed inputs</text>
+            <text x="400" y="138" font-size="12" fill="var(--muted)">failures are reported, not thrown</text>
+
+            <rect x="15" y="185" width="325" height="140" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="35" y="215" font-size="15" font-weight="bold" fill="var(--accent)" font-family="monospace">Promise.race</text>
+            <circle cx="42" cy="242" r="4" fill="var(--good)"/>
+            <text x="55" y="246" font-size="12.5" fill="var(--text)">settles with the FIRST settled promise</text>
+            <text x="55" y="263" font-size="12" fill="var(--muted)">success or failure, speed is all that counts</text>
+            <circle cx="42" cy="287" r="4" fill="var(--bad)"/>
+            <text x="55" y="291" font-size="12.5" fill="var(--text)">rejects if the fastest one rejected</text>
+            <text x="55" y="308" font-size="12" fill="var(--muted)">common use: timeout guards</text>
+
+            <rect x="360" y="185" width="325" height="140" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="380" y="215" font-size="15" font-weight="bold" fill="var(--accent)" font-family="monospace">Promise.any</text>
+            <circle cx="387" cy="242" r="4" fill="var(--good)"/>
+            <text x="400" y="246" font-size="12.5" fill="var(--text)">fulfills with the FIRST fulfilled promise</text>
+            <text x="400" y="263" font-size="12" fill="var(--muted)">earlier rejections are ignored</text>
+            <circle cx="387" cy="287" r="4" fill="var(--bad)"/>
+            <text x="400" y="291" font-size="12.5" fill="var(--text)">rejects only when ALL reject</text>
+            <text x="400" y="308" font-size="12" fill="var(--muted)">reason: AggregateError (.errors array)</text>
+          </svg>
+          <div class="diagram-caption">The four combinators: what makes each one fulfill (green) and what makes it reject (red).</div>
+        </div>
+        <div class="playground" data-title="Try it: all vs race vs any with delay helpers">
+<pre class="playground-src">// delay(ms, value) resolves after ms milliseconds;
+// pass shouldFail = true to make it reject instead.
+function delay(ms, value, shouldFail = false) {
+  return new Promise((resolve, reject) =&gt; {
+    setTimeout(() =&gt; {
+      if (shouldFail) reject(new Error(value));
+      else resolve(value);
+    }, ms);
+  });
+}
+
+const fast  = () =&gt; delay(200, "fast");
+const slow  = () =&gt; delay(600, "slow");
+const flaky = () =&gt; delay(100, "flaky failed", true);   // fails FIRST
+
+Promise.all([fast(), slow()])
+  .then((r) =&gt; console.log("all:", r));    // waits ~600 ms for both
+
+Promise.race([fast(), slow()])
+  .then((r) =&gt; console.log("race:", r));   // "fast" after ~200 ms
+
+Promise.race([flaky(), fast()])
+  .then((r) =&gt; console.log("race won:", r))
+  .catch((e) =&gt; console.log("race rejected:", e.message)); // flaky settled first
+
+Promise.any([flaky(), fast()])
+  .then((r) =&gt; console.log("any:", r));    // ignores flaky, gives "fast"</pre>
+        </div>
+        <details class="reveal">
+          <summary>Quick check: promise A rejects after 100 ms, promise B fulfills after 200 ms. What do <code>Promise.race([A, B])</code> and <code>Promise.any([A, B])</code> each settle to?</summary>
+          <div class="reveal-body"><p><code>race</code> rejects at 100 ms with A's error: it copies the first promise to settle, and A settled first. <code>any</code> fulfills at 200 ms with B's value: it skips A's failure because a success is still possible. Only if B had also failed would <code>any</code> reject, and then with an <code>AggregateError</code> containing both reasons.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="building-promises" data-tags="new Promise,executor,resolve,reject,wait function,setTimeout wrapper,custom promise">
+        <h2>Building Your Own Promises</h2>
+        <p class="lede">The <code>new Promise()</code> constructor lets you wrap any callback-style operation in a promise: you receive two functions, <code>resolve</code> and <code>reject</code>, and you call one of them when the work is done.</p>
+        <p>The function you pass to the constructor is called the executor. It runs immediately and receives two arguments. Call <code>resolve(value)</code> to fulfill the promise with that value. Call <code>reject(reason)</code> to reject it with that reason. The syntax takes some getting used to, but the pattern is always the same.</p>
+        <h3>A wait() function: promisified setTimeout</h3>
+        <p><code>setTimeout</code> is callback-based, so you cannot <code>await</code> it directly. Wrapping it in a promise fixes that:</p>
+        <div class="code-block" data-label="wait.js">
+<pre><code>function wait(duration) {
+  const p = new Promise(function (resolve, reject) {
+    setTimeout(function () {
+      resolve("this is the resolved value");   // fulfill after the delay
+    }, duration);
+  });
+  return p;
+}
+
+async function demo() {
+  console.log("Hi");
+  const val = await wait(2000);   // pauses this function for 2 seconds
+  console.log("there");
+  console.log(val);
+}
+
+demo();</code></pre>
+        </div>
+        <div class="output-block">Hi
+Promise { &lt;pending&gt; }   // the browser console echoes demo()'s return value
+... 2 seconds pass ...
+there
+this is the resolved value</div>
+        <p>Note the second line: when you call <code>demo()</code> in the DevTools console, the console immediately echoes the function's return value, which is a still-pending promise. That is normal and not part of your logs.</p>
+        <h3>Choosing between resolve and reject</h3>
+        <div class="code-block" data-label="coin-flip.js">
+<pre><code>function randomRejectResolve() {
+  return new Promise(function (resolve, reject) {
+    setTimeout(function () {
+      const rand = Math.random();
+      if (rand &lt; 0.5) {
+        resolve("Pickles");      // 50% chance: success
+      } else {
+        reject("Error!!!!!");    // 50% chance: failure
+      }
+    }, 2000);
+  });
+}
+
+async function demo2() {
+  console.log("Hi");
+  const val = await randomRejectResolve();   // throws if rejected!
+  console.log("there");
+  console.log(val);
+}</code></pre>
+        </div>
+        <div class="output-block">// when the promise RESOLVES (rand below 0.5):
+Hi
+there
+Pickles
+
+// when the promise REJECTS (rand above 0.5):
+Hi
+Uncaught (in promise) Error!!!!!   // "there" never prints</div>
+        <div class="callout danger" data-title="An unhandled rejection stops the function">
+          <p>In the rejected case, execution stops at the <code>await</code> line. <code>console.log("there")</code> never runs. Because <code>demo2</code> has no <code>try...catch</code> and nobody attached a <code>.catch</code>, the browser reports an unhandled promise rejection. Every custom promise that can reject needs a handler somewhere.</p>
+        </div>
+        <div class="playground" data-title="Try it: build wait() and a coin flip">
+<pre class="playground-src">function wait(ms) {
+  return new Promise((resolve) =&gt; {
+    setTimeout(() =&gt; resolve(`waited ${ms} ms`), ms);
+  });
+}
+
+function coinFlip() {
+  return new Promise((resolve, reject) =&gt; {
+    setTimeout(() =&gt; {
+      if (Math.random() &lt; 0.5) resolve("Heads! (resolved)");
+      else reject(new Error("Tails! (rejected)"));
+    }, 500);
+  });
+}
+
+async function demo() {
+  console.log("Hi");
+  const val = await wait(1000);
+  console.log("there");
+  console.log(val);
+
+  try {
+    console.log(await coinFlip());   // run several times: result varies
+  } catch (e) {
+    console.log("caught:", e.message);
+  }
+}
+
+demo();</pre>
+        </div>
+        <details class="reveal">
+          <summary>Quick check: <code>demo2()</code> runs and the random number is 0.8. What exactly prints, and why does "there" never appear?</summary>
+          <div class="reveal-body"><p>Only <code>Hi</code> prints (plus an unhandled rejection error after 2 seconds). With 0.8 the executor calls <code>reject("Error!!!!!")</code>, so the awaited promise rejects. <code>await</code> converts that rejection into a thrown exception at that line, and since there is no <code>try...catch</code>, the function stops there: <code>console.log("there")</code> and <code>console.log(val)</code> are never reached. Wrapping the <code>await</code> in <code>try...catch</code> would let the function continue.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="topic" id="promisifying-callbacks" data-tags="promisify,fs.readFile,error-first callback,util.promisify,node,wrapper,haiku">
+        <h2>Promisifying Callback APIs (Node readFile)</h2>
+        <p class="lede">Promisifying means wrapping an old callback-based function in a new function that returns a promise, mapping the callback's error to <code>reject</code> and its data to <code>resolve</code>.</p>
+        <p>Node's <code>fs.readFile</code> uses the error-first callback convention: <code>(err, data)</code>. To read three files in order with raw callbacks you must nest, exactly like the callback hell topic:</p>
+        <div class="code-block" data-label="haikus-callbacks.js">
+<pre><code>const fs = require("fs");
+
+fs.readFile("./haiku1.txt", "utf8", (err, data) =&gt; {
+  if (err) {
+    console.log("ERR!!", err);
+  } else {
+    console.log("HAIKU 1");
+    console.log(data);
+    fs.readFile("./haiku2.txt", "utf8", (err, data) =&gt; {
+      if (err) {
+        console.log("ERR!!", err);
+      } else {
+        console.log("HAIKU 2");
+        console.log(data);
+        fs.readFile("./haiku3.txt", "utf8", (err, data) =&gt; {
+          if (err) {
+            console.log("ERR!!", err);
+          } else {
+            console.log("HAIKU 3");
+            console.log(data);
+          }
+        });
+      }
+    });
+  }
+});</code></pre>
+        </div>
+        <h3>The wrapper</h3>
+        <p>One small function fixes all of it. Inside a <code>new Promise</code> executor we call the original API, and inside its callback we route the two outcomes:</p>
+        <div class="code-block" data-label="async-read-file.js">
+<pre><code>function asyncReadFile(filename) {
+  return new Promise((resolve, reject) =&gt; {
+    fs.readFile(filename, "utf8", (err, data) =&gt; {
+      if (err) {
+        reject(err);      // Node error  -&gt; promise rejection
+      } else {
+        resolve(data);    // Node data   -&gt; promise value
+      }
+    });
+  });
+}</code></pre>
+        </div>
+        <h3>Using the wrapper</h3>
+        <div class="code-block" data-label="haikus-promises.js">
+<pre><code>// Style 1: a flat promise chain with ONE catch
+asyncReadFile("./haiku1.txt")
+  .then((data) =&gt; {
+    console.log("HAIKU 1");
+    console.log(data);
+    return asyncReadFile("./haiku2.txt");
+  })
+  .then((data) =&gt; {
+    console.log("HAIKU 2");
+    console.log(data);
+    return asyncReadFile("./haiku3.txt");
+  })
+  .then((data) =&gt; {
+    console.log("HAIKU 3");
+    console.log(data);
+  })
+  .catch((err) =&gt; console.log("ERR!!", err));
+
+// Style 2: async/await with try/catch
+async function getHaikus() {
+  try {
+    const haiku1 = await asyncReadFile("./haiku1.txt");
+    console.log("HAIKU 1", haiku1);
+
+    const haiku2 = await asyncReadFile("./haiku2.txt");
+    console.log("HAIKU 2", haiku2);
+
+    const haiku3 = await asyncReadFile("./haiku3.txt");
+    console.log("HAIKU 3", haiku3);
+  } catch (e) {
+    console.log("ERR", e);
+  }
+}
+
+getHaikus();</code></pre>
+        </div>
+        <div class="callout info" data-title="Modern Node already ships this">
+          <p>Since Node v10 you rarely write this wrapper by hand: <code>const fs = require("fs").promises;</code> gives you a promise-returning <code>fs.readFile</code> directly, and <code>util.promisify(fn)</code> converts any error-first callback function automatically. Writing the wrapper manually is still worth learning, and it is a very common interview question.</p>
+        </div>
+        <div class="callout tip" data-title="Node only">
+          <p>This example uses <code>require("fs")</code>, which exists in Node.js but not in the browser, so it will not run in the playgrounds on this page. Everything about the wrapper pattern, however, applies to any callback API: geolocation, old browser SDKs, database drivers, and more.</p>
+        </div>
+      </section>
+
+      <script>
+      (function () {
+        "use strict";
+
+        /* ---------- Event loop visualizer ---------- */
+
+        var LINES = [
+          'console.log("1");',
+          'setTimeout(() => console.log("2"), 0);',
+          'Promise.resolve().then(() => console.log("3"));',
+          'console.log("4");'
+        ];
+
+        var F_MAIN = "script (main)";
+        var F_LOG1 = 'console.log("1")';
+        var F_ST   = "setTimeout(cb2, 0)";
+        var F_THEN = "Promise.resolve().then(cb3)";
+        var F_LOG4 = 'console.log("4")';
+        var F_CB3  = 'cb3: () => log("3")';
+        var F_CB2  = 'cb2: () => log("2")';
+        var W_TMR  = 'timer (0 ms) holding cb2';
+        var Q_CB3  = 'cb3: log("3")';
+        var Q_CB2  = 'cb2: log("2")';
+
+        // Every step is a COMPLETE snapshot, so rendering can never desync.
+        // {d: narration, l: highlighted line (0-3 or null),
+        //  s: stack, w: web APIs, m: microtask queue, t: task queue, c: console}
+        var STEPS = [
+          { d: "Ready. The four lines on the left have not run yet. Press Step, or Auto-play.",
+            l: null, s: [], w: [], m: [], t: [], c: [] },
+          { d: "The engine starts the script. A frame for the whole script is pushed onto the call stack.",
+            l: null, s: [F_MAIN], w: [], m: [], t: [], c: [] },
+          { d: 'Line 1: console.log("1") is called, so it is pushed on top of the stack.',
+            l: 0, s: [F_MAIN, F_LOG1], w: [], m: [], t: [], c: [] },
+          { d: "It prints 1 and is popped off the stack. Synchronous calls finish immediately.",
+            l: 0, s: [F_MAIN], w: [], m: [], t: [], c: ["1"] },
+          { d: "Line 2: setTimeout is called with a callback (cb2) and a 0 ms delay.",
+            l: 1, s: [F_MAIN, F_ST], w: [], m: [], t: [], c: ["1"] },
+          { d: "setTimeout only REGISTERS the timer with the browser (a Web API) and returns at once. cb2 does not run yet.",
+            l: 1, s: [F_MAIN], w: [W_TMR], m: [], t: [], c: ["1"] },
+          { d: "The 0 ms timer expires right away, but cb2 still cannot run. The browser moves it to the task queue, where it waits.",
+            l: 1, s: [F_MAIN], w: [], m: [], t: [Q_CB2], c: ["1"] },
+          { d: "Line 3: Promise.resolve() creates an already fulfilled promise, and .then(cb3) registers a callback on it.",
+            l: 2, s: [F_MAIN, F_THEN], w: [], m: [], t: [Q_CB2], c: ["1"] },
+          { d: "Because the promise is already fulfilled, cb3 is scheduled immediately, but into the MICROTASK queue. A callback never jumps straight onto a busy stack.",
+            l: 2, s: [F_MAIN], w: [], m: [Q_CB3], t: [Q_CB2], c: ["1"] },
+          { d: 'Line 4: console.log("4") is pushed onto the stack. Both queues keep waiting.',
+            l: 3, s: [F_MAIN, F_LOG4], w: [], m: [Q_CB3], t: [Q_CB2], c: ["1"] },
+          { d: "It prints 4 and is popped. Notice: 4 printed before 3 and 2, because queued callbacks cannot interrupt running code.",
+            l: 3, s: [F_MAIN], w: [], m: [Q_CB3], t: [Q_CB2], c: ["1", "4"] },
+          { d: "The script has no more lines, so the main frame is popped. The call stack is now empty.",
+            l: null, s: [], w: [], m: [Q_CB3], t: [Q_CB2], c: ["1", "4"] },
+          { d: "The stack is empty, so the event loop takes over. It ALWAYS drains microtasks first: cb3 is pushed onto the stack, ahead of the older timer callback.",
+            l: null, s: [F_CB3], w: [], m: [], t: [Q_CB2], c: ["1", "4"] },
+          { d: "cb3 prints 3 and is popped. The event loop checks the microtask queue again: it is empty now.",
+            l: null, s: [], w: [], m: [], t: [Q_CB2], c: ["1", "4", "3"] },
+          { d: "Only now does the event loop take ONE task from the task queue: cb2 is pushed onto the stack.",
+            l: null, s: [F_CB2], w: [], m: [], t: [], c: ["1", "4", "3"] },
+          { d: "cb2 prints 2 and is popped.",
+            l: null, s: [], w: [], m: [], t: [], c: ["1", "4", "3", "2"] },
+          { d: "Done. Final order: 1, 4, 3, 2. The promise callback (microtask) ran before the timer callback (task), even though setTimeout was called first.",
+            l: null, s: [], w: [], m: [], t: [], c: ["1", "4", "3", "2"] }
+        ];
+
+        var codeEl  = document.getElementById("async-el-code");
+        var stackEl = document.getElementById("async-el-stack");
+        var webEl   = document.getElementById("async-el-web");
+        var microEl = document.getElementById("async-el-micro");
+        var taskEl  = document.getElementById("async-el-task");
+        var outEl   = document.getElementById("async-el-out");
+        var narrEl  = document.getElementById("async-el-narration");
+        var numEl   = document.getElementById("async-el-stepnum");
+        var btnStep  = document.getElementById("async-el-step");
+        var btnPlay  = document.getElementById("async-el-play");
+        var btnReset = document.getElementById("async-el-reset");
+        if (!codeEl) return;
+
+        // Build the script panel once, via textContent (no HTML parsing).
+        var lineEls = LINES.map(function (src) {
+          var div = document.createElement("div");
+          div.className = "async-el-line";
+          div.textContent = src;
+          codeEl.appendChild(div);
+          return div;
+        });
+
+        var idx = 0;
+        var timer = null;
+        var LAST = STEPS.length - 1;
+
+        function renderZone(el, items, kind, prevCount) {
+          el.innerHTML = "";
+          items.forEach(function (label, i) {
+            var chip = document.createElement("div");
+            chip.className = "async-chip k-" + kind;
+            chip.textContent = label;
+            chip.title = label;
+            if (items.length > prevCount && i === items.length - 1) {
+              chip.className += " is-new";
+            }
+            el.appendChild(chip);
+          });
+        }
+
+        function render() {
+          var st = STEPS[idx];
+          var prev = idx > 0 ? STEPS[idx - 1] : { s: [], w: [], m: [], t: [], c: [] };
+
+          lineEls.forEach(function (div, i) {
+            div.className = "async-el-line" + (st.l === i ? " on" : "");
+          });
+
+          renderZone(stackEl, st.s, "stack", prev.s.length);
+          renderZone(webEl,   st.w, "web",   prev.w.length);
+          renderZone(microEl, st.m, "micro", prev.m.length);
+          renderZone(taskEl,  st.t, "task",  prev.t.length);
+
+          outEl.innerHTML = "";
+          st.c.forEach(function (lineText) {
+            var d = document.createElement("div");
+            d.textContent = lineText;
+            outEl.appendChild(d);
+          });
+
+          narrEl.textContent = st.d;
+          numEl.textContent = "Step " + idx + " / " + LAST;
+          btnStep.disabled = idx >= LAST;
+        }
+
+        function stopAuto() {
+          if (timer) { clearInterval(timer); timer = null; }
+          btnPlay.textContent = "Auto-play";
+        }
+
+        function stepOnce() {
+          if (idx < LAST) {
+            idx += 1;
+            render();
+          }
+          if (idx >= LAST) stopAuto();
+        }
+
+        btnStep.addEventListener("click", function () {
+          stopAuto();
+          stepOnce();
+        });
+
+        btnPlay.addEventListener("click", function () {
+          if (timer) {
+            stopAuto();
+            return;
+          }
+          if (idx >= LAST) { idx = 0; render(); }
+          btnPlay.textContent = "Pause ⏸";
+          timer = setInterval(stepOnce, 1300);
+        });
+
+        btnReset.addEventListener("click", function () {
+          stopAuto();
+          idx = 0;
+          render();
+        });
+
+        render();
+      })();
+      </script>
+
+    </main>
+  </div>
+</div>
+</body>
+</html>

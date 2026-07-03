@@ -1,0 +1,11 @@
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local tooling / harness config
+.claude/
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scopes &amp; Closures · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">Scopes &amp; Closures</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / Scopes &amp; Closures</div>
+        <h1>Scopes &amp; Closures</h1>
+        <p class="page-lede">Scope decides which variables a line of code can see. A closure is a function that keeps its outer variables alive after the outer function has finished. This module builds both ideas step by step, ending with the classic var-in-a-loop bug.</p>
+        <div class="chips"><span class="chip">var vs let</span><span class="chip">scope chain</span><span class="chip">hoisting</span><span class="chip">TDZ</span><span class="chip">IIFE</span><span class="chip">closures</span></div>
+      </header>
+
+      <!-- ================================================ 1 -->
+      <section class="topic" id="var-and-function-scope" data-tags="var,function scope,global,window,scope basics,loop leak">
+        <h2>Recap: var and Function Scope</h2>
+        <p class="lede">A variable declared with <code>var</code> belongs to the nearest function, or to the whole program if there is no function around it.</p>
+        <p><strong>Scope</strong> is the region of code where a variable is visible. Before 2015, JavaScript had only two kinds of scope: <strong>global scope</strong> (the whole program) and <strong>function scope</strong> (the inside of one function). The <code>var</code> keyword still follows those old rules.</p>
+        <p>A <code>var</code> declared at the top level of a script in the browser becomes a property of <code>window</code>. The <code>window</code> object is the global object in the browser, so the variable is visible everywhere.</p>
+        <div class="code-block" data-label="var-global.js">
+<pre><code>var color = "red";
+console.log(window.color); // "red" : var at the top level lands on window
+
+function blah() {
+  console.log(color);      // finds the global color
+}
+blah();                    // "red"</code></pre>
+        </div>
+        <h3>var ignores blocks</h3>
+        <p>A <strong>block</strong> is any pair of curly braces, for example the body of an <code>if</code> statement or a <code>for</code> loop. <code>var</code> does not care about blocks at all. Only a function boundary can contain it.</p>
+        <div class="code-block" data-label="var-blocks.js">
+<pre><code>if (true) {
+  var food = "Chicken and rice";
+}
+console.log(food); // "Chicken and rice" : the if block did not contain it
+
+function printAnimal() {
+  var animal = "Dog";       // scoped to the function printAnimal
+}
+printAnimal();
+console.log(animal);        // ReferenceError: animal is not defined</code></pre>
+        </div>
+        <p>The same rule makes loop counters leak. After the loop below finishes, <code>i</code> is still alive and holds its final value.</p>
+        <div class="code-block" data-label="var-loop-leak.js">
+<pre><code>for (var i = 0; i &lt; 5; i++) {
+  console.log(i);  // 0 1 2 3 4
+}
+console.log(i);    // 5 : i escaped the loop</code></pre>
+        </div>
+        <div class="callout warn" data-title="Why this matters">
+          <p>This leaking behaviour is the root cause of the famous loop bug you will meet at the end of this module. Keep it in mind: <code>var</code> in a loop head creates one single variable, not one per lap.</p>
+        </div>
+      </section>
+
+      <!-- ================================================ 2 -->
+      <section class="topic" id="let-const-and-block-scope" data-tags="let,const,block scope,window,globals,es6">
+        <h2>Recap: let, const and Block Scope</h2>
+        <p class="lede"><code>let</code> and <code>const</code> are trapped by the nearest pair of curly braces, and they never touch the <code>window</code> object.</p>
+        <p>ES2015 introduced <strong>block scope</strong>: a variable declared with <code>let</code> or <code>const</code> exists only inside the block where it was declared. This matches how most other languages work, and it removes a whole family of accidental leaks.</p>
+        <h3>No collision with window</h3>
+        <p>The browser already owns useful properties such as <code>window.origin</code> (the current page origin, for example <code>"http://localhost:3000"</code>). A top level <code>var</code> with the same name replaces that value. A top level <code>let</code> does not, because <code>let</code> and <code>const</code> variables are never added to <code>window</code>.</p>
+        <div class="code-block" data-label="window-collision.js">
+<pre><code>// Run 1: var overwrites the built-in property
+var origin = "Europe";
+console.log(window.origin);  // "Europe" : the real origin is gone
+
+// Run 2 (fresh page): let leaves window alone
+let origin = "Ethiopia";
+console.log(origin);         // "Ethiopia"
+console.log(window.origin);  // "http://localhost:3000" : untouched</code></pre>
+        </div>
+        <h3>Blocks really contain let</h3>
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ var leaks out of the block">
+            <div class="code-block"><pre><code>if (true) {
+  var food = "Chicken and rice";
+}
+console.log(food);
+// "Chicken and rice"
+// the block did nothing</code></pre></div>
+            <p><code>var</code> only respects function boundaries, so <code>food</code> silently becomes visible to the whole surrounding scope.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ let stays inside the block">
+            <div class="code-block"><pre><code>if (true) {
+  let food = "Chicken and rice";
+  console.log(food); // works here
+}
+console.log(food);
+// ReferenceError: food is not defined</code></pre></div>
+            <p><code>let</code> dies with its block. Code outside cannot read it, which is almost always what you want.</p>
+          </div>
+        </div>
+        <p>The same contrast holds for loops. With <code>var</code>, the counter survives the loop (<code>i</code> is <code>5</code> afterwards). With <code>let</code>, reading <code>i</code> after the loop throws <code>ReferenceError: i is not defined</code>.</p>
+        <div class="callout tip" data-title="Default choice">
+          <p>Use <code>const</code> by default, <code>let</code> when you must reassign, and <code>var</code> essentially never in new code. <code>const</code> follows the same block scope rules as <code>let</code>; the only extra rule is that you cannot reassign the binding.</p>
+        </div>
+      </section>
+
+      <!-- ================================================ 3 -->
+      <section class="topic" id="the-scope-chain" data-tags="scope chain,lookup,shadowing,nested functions,variable resolution">
+        <h2>The Scope Chain</h2>
+        <p class="lede">When code reads a variable, JavaScript searches the current scope first, then each enclosing scope in order, until it reaches the global scope.</p>
+        <p>This ordered search path is called the <strong>scope chain</strong>. The lookup order is always the same: first the <strong>local scope</strong> (the current function or block), then the outer functions one by one, and finally the <strong>global scope</strong>. The search stops at the first match. If nothing matches, you get a <code>ReferenceError</code>.</p>
+        <div class="code-block" data-label="scope-chain.js">
+<pre><code>let age = 10;
+
+function outer() {
+  console.log(age); // no local age, so the chain walks out to global
+}
+outer(); // 10
+
+function outer1() {
+  let age = "ageless";
+  console.log(age); // found locally, search stops here
+}
+outer1(); // "ageless"</code></pre>
+        </div>
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Nested scope boxes with a lookup arrow walking outward">
+            <defs>
+              <marker id="scope-chain-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent)"/>
+              </marker>
+            </defs>
+            <rect x="15" y="15" width="670" height="290" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <text x="35" y="44" style="fill:var(--muted);font-size:13px;font-weight:700;letter-spacing:1px">GLOBAL SCOPE</text>
+            <text x="470" y="70" style="fill:var(--good);font-size:14px;font-family:monospace">let age = 10;</text>
+            <rect x="35" y="90" width="400" height="195" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <text x="55" y="117" style="fill:var(--muted);font-size:13px;font-weight:700;letter-spacing:1px">outer() SCOPE</text>
+            <text x="55" y="142" style="fill:var(--text);font-size:14px;font-family:monospace">let name = "Tom";</text>
+            <rect x="55" y="165" width="300" height="100" rx="10" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"/>
+            <text x="75" y="192" style="fill:var(--muted);font-size:13px;font-weight:700;letter-spacing:1px">inner() SCOPE</text>
+            <text x="75" y="222" style="fill:var(--text);font-size:14px;font-family:monospace">console.log(age);</text>
+            <text x="75" y="246" style="fill:var(--muted);font-size:12px">no local age here</text>
+            <path d="M 250 216 L 470 216 L 470 82" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:6 5" marker-end="url(#scope-chain-arrow)"/>
+            <circle cx="310" cy="216" r="11" style="fill:var(--accent)"/>
+            <text x="310" y="221" text-anchor="middle" style="fill:var(--surface);font-size:12px;font-weight:700">1</text>
+            <circle cx="400" cy="216" r="11" style="fill:var(--accent)"/>
+            <text x="400" y="221" text-anchor="middle" style="fill:var(--surface);font-size:12px;font-weight:700">2</text>
+            <circle cx="470" cy="150" r="11" style="fill:var(--accent)"/>
+            <text x="470" y="155" text-anchor="middle" style="fill:var(--surface);font-size:12px;font-weight:700">3</text>
+          </svg>
+          <div class="diagram-caption">Looking up <code>age</code> inside <code>inner()</code>: (1) search <code>inner()</code>, not found. (2) search <code>outer()</code>, not found. (3) search the global scope, found: <code>age = 10</code>. The search always walks outward, never inward or sideways.</div>
+        </div>
+        <h3>Shadowing and writing through the chain</h3>
+        <p><strong>Shadowing</strong> means an inner scope declares a variable with the same name as an outer one. The inner variable then hides the outer one inside that scope. The outer variable is untouched.</p>
+        <p>Something different happens when the inner function <em>assigns without declaring</em>. Assignment also uses the scope chain: JavaScript walks outward until it finds a variable with that name and overwrites it.</p>
+        <div class="code-block" data-label="shadow-vs-overwrite.js">
+<pre><code>// Case A: assignment climbs the chain and overwrites
+function outerA() {
+  let age = "ageless";
+  function innerA() {
+    age = [];                // no let here: this finds and changes outer age
+    console.log(age);        // []
+  }
+  innerA();
+  console.log("outer age:", age); // outer age: []
+}
+outerA();
+
+// Case B: a new declaration shadows instead
+function outerB() {
+  let age = "ageless";
+  function innerB() {
+    let age = "changed";     // a brand new inner variable
+    console.log(age);        // "changed"
+  }
+  innerB();
+  console.log("outer age:", age); // outer age: ageless (safe)
+}
+outerB();</code></pre>
+        </div>
+        <div class="output-block">[]
+outer age: []
+changed
+outer age: ageless</div>
+        <div class="callout danger" data-title="Assignment with no declaration at all">
+          <p>If the chain reaches the global scope and still finds nothing, an assignment like <code>score = 5</code> quietly creates a new global variable in sloppy mode. In strict mode (<code>"use strict"</code>) it throws instead. Always declare with <code>let</code> or <code>const</code> so this cannot happen by accident.</p>
+        </div>
+        <details class="reveal">
+          <summary>Quick check: a variable <code>x</code> exists both inside a function and in the global scope. The function logs <code>x</code>. Which one prints?</summary>
+          <div class="reveal-body"><p>The local one. The scope chain search starts in the innermost scope and stops at the <em>first</em> match, so the local <code>x</code> shadows the global <code>x</code>. The global value is never even looked at.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================ 4 -->
+      <section class="topic" id="lexical-scope" data-tags="lexical scope,static scope,dynamic scope,where defined,call site">
+        <h2>Static (Lexical) Scope</h2>
+        <p class="lede">A function's scope chain is fixed by <em>where the function is written</em> in the source code, not by where it is called from.</p>
+        <p>JavaScript uses <strong>lexical scope</strong> (also called static scope). "Lexical" refers to the text of the program: the nesting of functions in the source file decides the scope chain, once, at the moment the function is defined. The call site changes nothing.</p>
+        <div class="code-block" data-label="lexical-scope.js">
+<pre><code>let animal = "Barn Owl";
+
+function printAnimal() {
+  console.log(animal);          // defined in global scope,
+}                               // so its outer scope is global. Forever.
+
+function alsoPrintAnimal() {
+  let animal = "Burrowing Owl"; // local to alsoPrintAnimal
+  printAnimal();                // calling from here changes nothing
+}
+
+alsoPrintAnimal();</code></pre>
+        </div>
+        <div class="output-block">Barn Owl</div>
+        <p>Step by step: <code>alsoPrintAnimal()</code> creates its own local <code>animal</code> and then calls <code>printAnimal()</code>. Inside <code>printAnimal</code> there is no local <code>animal</code>, so the scope chain is consulted. That chain was built where <code>printAnimal</code> was <em>defined</em>: its only outer scope is the global scope. The lookup therefore finds the global <code>"Barn Owl"</code> and completely ignores <code>"Burrowing Owl"</code>, even though the call happened inside <code>alsoPrintAnimal</code>.</p>
+        <div class="callout info" data-title="Dynamic scope, for contrast">
+          <p>Some languages (for example old Lisp dialects and bash) use <strong>dynamic scope</strong>: the lookup walks up the chain of <em>callers</em> instead. In such a language the example above would print "Burrowing Owl". JavaScript never does this for variables. The only thing in JavaScript that is decided by the call is <code>this</code>, which is a separate mechanism and a separate module.</p>
+        </div>
+        <p>Lexical scope is the foundation for everything that follows: a closure works precisely because the scope chain is baked in at definition time and travels with the function.</p>
+      </section>
+
+      <!-- ================================================ 5 -->
+      <section class="topic" id="hoisting-and-the-tdz" data-tags="hoisting,undefined,temporal dead zone,tdz,function declarations,function expressions,var">
+        <h2>Hoisting and the Temporal Dead Zone</h2>
+        <p class="lede">JavaScript registers every declaration before running the code, but <code>var</code>, <code>let</code>/<code>const</code> and function declarations are registered in three different ways.</p>
+        <p><strong>Hoisting</strong> is the behaviour where a declaration is processed at the top of its enclosing scope, before any line of that scope actually runs. The declaration moves up conceptually; the assignment (the <code>=</code> part) stays where you wrote it.</p>
+        <h3>var hoists as undefined</h3>
+        <div class="code-block" data-label="var-hoisting.js">
+<pre><code>console.log(food); // undefined (not an error!)
+var food = "pizza";
+console.log(food); // "pizza"</code></pre>
+        </div>
+        <p>You can picture what the engine effectively does like this:</p>
+        <div class="code-block" data-label="what-the-engine-sees.js">
+<pre><code>var food = undefined; // declaration hoisted to the top of the scope
+console.log(food);    // undefined
+food = "pizza";       // the assignment runs where you wrote it
+console.log(food);    // "pizza"</code></pre>
+        </div>
+        <p>Remove the <code>var food</code> line entirely and the first log becomes a <code>ReferenceError</code>, because then nothing was hoisted at all.</p>
+        <h3>let and const hoist into the Temporal Dead Zone</h3>
+        <p><code>let</code> and <code>const</code> are also hoisted (the engine knows the name exists), but they are not initialised. The stretch of code between the start of the scope and the declaration line is called the <strong>Temporal Dead Zone (TDZ)</strong>. Touching the variable inside the TDZ throws a special error.</p>
+        <div class="code-block" data-label="tdz.js">
+<pre><code>function blah() {
+  // TEMPORAL DEAD ZONE for color starts here
+  console.log(color);
+  // ReferenceError: Cannot access 'color' before initialization
+  let color = "black";
+  // TDZ for color ends here
+}
+blah();</code></pre>
+        </div>
+        <div class="callout info" data-title="Read the error message">
+          <p><code>Cannot access 'color' before initialization</code> is different from <code>color is not defined</code>. The first means the variable exists but is in its TDZ (a <code>let</code>/<code>const</code> declared later in this scope). The second means no such variable exists anywhere on the scope chain. The message tells you which bug you have.</p>
+        </div>
+        <h3>Function declarations vs function expressions</h3>
+        <p>A <strong>function declaration</strong> (<code>function sayHi() {}</code> as a statement) is hoisted <em>with its whole body</em>, so you can call it before the line where it appears. A <strong>function expression</strong> (a function assigned to a variable) follows the rule of its variable keyword instead.</p>
+        <div class="code-block" data-label="declaration-vs-expression.js">
+<pre><code>sayHi();  // "hi" : declarations hoist together with their body
+
+function sayHi() {
+  console.log("hi");
+}
+
+sayBye(); // TypeError: sayBye is not a function
+          // var sayBye was hoisted as undefined, and undefined is not callable
+
+var sayBye = function () {
+  console.log("bye");
+};</code></pre>
+        </div>
+        <h3>A classic interview trap</h3>
+        <div class="code-block" data-label="dead-branch.js">
+<pre><code>function blah() {
+  if (false) {
+    var message = "hello"; // this line NEVER runs...
+  }
+  console.log(message);    // ...but the declaration still hoisted
+}
+blah(); // undefined</code></pre>
+        </div>
+        <p>Why not a <code>ReferenceError</code>? Because <code>var</code> ignores blocks, the declaration <code>var message</code> is hoisted to the top of the function even though the <code>if (false)</code> branch is dead. The assignment never runs, so the value stays <code>undefined</code>. With <code>let message</code> inside the block, the log would throw <code>ReferenceError: message is not defined</code> instead.</p>
+        <div class="playground" data-title="Try it: predict every line, then run">
+<pre class="playground-src">// 1) var hoists as undefined
+console.log("1:", food);        // predict: ?
+var food = "pizza";
+console.log("2:", food);        // predict: ?
+
+// 2) declarations hoist fully, expressions do not
+sayHi();                        // predict: ?
+function sayHi() { console.log("3: hi from a hoisted declaration"); }
+
+try {
+  sayBye();                     // predict: ?
+} catch (err) {
+  console.error("4:", err.name + ": " + err.message);
+}
+var sayBye = function () { console.log("bye"); };
+
+// 3) the dead-branch trap
+function blah() {
+  if (false) { var message = "hello"; }
+  console.log("5:", message);   // predict: ?
+}
+blah();</pre>
+        </div>
+        <div class="playground" data-title="Try it: trigger a real TDZ error">
+<pre class="playground-src">function blah() {
+  try {
+    console.log(color);   // color is hoisted but sits in its TDZ
+  } catch (err) {
+    console.error(err.name + ": " + err.message);
+  }
+  let color = "black";
+  console.log("after the declaration:", color);
+}
+blah();
+
+// Compare: this name does not exist at all
+try {
+  console.log(neverDeclared);
+} catch (err) {
+  console.error(err.name + ": " + err.message);
+}</pre>
+        </div>
+        <details class="reveal">
+          <summary>Quick check: what does <code>console.log(a); var a = 1; console.log(b); let b = 2;</code> print?</summary>
+          <div class="reveal-body"><p>First <code>undefined</code> (the <code>var a</code> declaration hoisted, the value did not). Then the program throws <code>ReferenceError: Cannot access 'b' before initialization</code>, because <code>b</code> is still inside its Temporal Dead Zone on that line. The <code>let b = 2</code> line is never reached.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================ 6 -->
+      <section class="topic" id="iife" data-tags="iife,immediately invoked function expression,module pattern,private variables,scope pollution">
+        <h2>IIFE: Immediately Invoked Function Expressions</h2>
+        <p class="lede">An IIFE is a function that runs once, the moment it is defined, and gives its contents a private scope.</p>
+        <p><strong>IIFE</strong> stands for Immediately Invoked Function Expression. You wrap a function in parentheses to turn it into an expression, then call it right away with a trailing <code>()</code>.</p>
+        <div class="code-block" data-label="iife-basic.js">
+<pre><code>(function () {
+  console.log("Hello from IIFE");
+})();
+// "Hello from IIFE" prints immediately, exactly once</code></pre>
+        </div>
+        <div class="callout info" data-title="Why the wrapping parentheses?">
+          <p>If a statement starts with the keyword <code>function</code>, JavaScript parses it as a function <em>declaration</em>, and a declaration cannot be called in place, so <code>function () {}()</code> is a <code>SyntaxError</code>. The outer parentheses force the parser to treat it as an <em>expression</em>, and expressions can be invoked. An arrow version works too: <code>(() =&gt; { ... })();</code></p>
+        </div>
+        <h3>Use 1: keep the global scope clean</h3>
+        <p>Everything declared inside the IIFE is scoped to that one function call. Nothing leaks out, so there is no risk of a name clash with other scripts (this problem is called <strong>scope pollution</strong>).</p>
+        <div class="code-block" data-label="iife-private.js">
+<pre><code>(function () {
+  var origin = "Brazil";           // even var is contained: IIFE = function scope
+  console.log("Origin is", origin); // "Origin is Brazil"
+})();
+
+console.log(window.origin);
+// "http://localhost:3000" : the browser property was never touched</code></pre>
+        </div>
+        <h3>Use 2: pass arguments in</h3>
+        <p>An IIFE can take parameters. Libraries used this to grab a safe local alias. The classic jQuery pattern passes the global <code>jQuery</code> object in as <code>$</code>, so <code>$</code> is guaranteed to mean jQuery inside, even if another library also defines <code>$</code> globally.</p>
+        <div class="code-block" data-label="iife-jquery.js">
+<pre><code>(function ($) {
+  $(document).ready(function () {
+    console.log("document is ready");
+  });
+})(jQuery); // the argument jQuery becomes the local parameter $</code></pre>
+        </div>
+        <h3>Use 3: the module pattern</h3>
+        <p>An IIFE can <em>return</em> something. Return an object of functions and you get a tiny module: private variables inside, a public interface outside. This was the standard way to build modules before <code>import</code>/<code>export</code> existed, and it is your first preview of closures.</p>
+        <div class="code-block" data-label="module-pattern.js">
+<pre><code>const myModule = (function () {
+  let counter = 0;               // private: nobody outside can touch it
+  return {
+    increment: function () { return ++counter; },
+    decrement: function () { return --counter; },
+  };
+})();
+
+console.log(myModule.increment()); // 1
+console.log(myModule.increment()); // 2
+console.log(myModule.decrement()); // 1
+console.log(myModule.counter);     // undefined : not exposed</code></pre>
+        </div>
+        <div class="output-block">1
+2
+1
+undefined</div>
+        <p>Notice something strange: the IIFE finished running long before <code>myModule.increment()</code> was called, yet <code>counter</code> is still there and still counting. That survival is a closure, and it is the subject of the rest of this module.</p>
+      </section>
+
+      <!-- ================================================ 7 -->
+      <section class="topic" id="closures-basics" data-tags="closure,lexical environment,backpack,inner function,garbage collection">
+        <h2>Closures: The Core Idea</h2>
+        <p class="lede">A closure is a function bundled together with the variables from the scope where it was born, and that bundle stays alive after the outer function returns.</p>
+        <p>Here is the definition to memorise: a <strong>closure</strong> is a function plus its captured <strong>lexical environment</strong> (the set of outer variables it can see, fixed by where it was defined). When an inner function survives its outer function, for example because it was returned, the environment survives with it.</p>
+        <div class="code-block" data-label="closure-basics.js">
+<pre><code>function outerFunction() {
+  let outerVariable = "I am from outer";
+
+  function innerFunction() {
+    console.log("I am from inner");
+    console.log("outer variable is", outerVariable);
+  }
+
+  return innerFunction; // return the function itself, no () here
+}
+
+const myClosure = outerFunction(); // outerFunction runs and FINISHES here
+myClosure();                       // and yet outerVariable is still reachable</code></pre>
+        </div>
+        <div class="output-block">I am from inner
+outer variable is I am from outer</div>
+        <p>Walk through it in order. First, calling <code>outerFunction()</code> creates a fresh environment holding <code>outerVariable</code>. Second, <code>innerFunction</code> is defined inside that environment, so the environment becomes part of its scope chain (lexical scope at work). Third, <code>outerFunction</code> returns and its call is over. Normally its local variables would now be garbage collected (automatically deleted from memory). But <code>myClosure</code> still holds <code>innerFunction</code>, and <code>innerFunction</code> still holds a reference to the environment, so the garbage collector must keep it. Every later call of <code>myClosure()</code> reads that same living environment.</p>
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A returned inner function keeping a reference to the finished outer call's environment">
+            <defs>
+              <marker id="scope-closure-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent)"/>
+              </marker>
+            </defs>
+            <rect x="25" y="45" width="285" height="210" rx="10" style="fill:var(--surface);stroke:var(--muted);stroke-width:1.5;stroke-dasharray:7 5"/>
+            <text x="45" y="75" style="fill:var(--muted);font-size:13px;font-weight:700">makeCounter() call: FINISHED</text>
+            <text x="45" y="96" style="fill:var(--muted);font-size:12px">its stack frame is gone...</text>
+            <rect x="45" y="115" width="245" height="105" rx="8" style="fill:var(--surface);stroke:var(--good);stroke-width:2"/>
+            <text x="62" y="142" style="fill:var(--good);font-size:12.5px;font-weight:700">LEXICAL ENVIRONMENT (alive)</text>
+            <text x="62" y="172" style="fill:var(--text);font-size:15px;font-family:monospace">count: 2</text>
+            <text x="62" y="200" style="fill:var(--muted);font-size:12px">still readable and writable</text>
+            <text x="45" y="243" style="fill:var(--muted);font-size:12px">...but its variables survive</text>
+            <rect x="415" y="45" width="260" height="210" rx="10" style="fill:var(--surface);stroke:var(--accent);stroke-width:2"/>
+            <text x="435" y="75" style="fill:var(--accent);font-size:13px;font-weight:700">const counter = ...</text>
+            <text x="435" y="98" style="fill:var(--muted);font-size:12px">the returned inner function</text>
+            <text x="435" y="132" style="fill:var(--text);font-size:14px;font-family:monospace">function () {</text>
+            <text x="455" y="156" style="fill:var(--text);font-size:14px;font-family:monospace">return ++count;</text>
+            <text x="435" y="180" style="fill:var(--text);font-size:14px;font-family:monospace">}</text>
+            <text x="435" y="215" style="fill:var(--muted);font-size:12px">carries its backpack of</text>
+            <text x="435" y="233" style="fill:var(--muted);font-size:12px">captured variables everywhere</text>
+            <path d="M 415 155 L 302 165" style="fill:none;stroke:var(--accent);stroke-width:2" marker-end="url(#scope-closure-arrow)"/>
+            <text x="358" y="140" text-anchor="middle" style="fill:var(--accent);font-size:12.5px;font-weight:700">[[Environment]]</text>
+            <text x="358" y="192" text-anchor="middle" style="fill:var(--muted);font-size:12px">the "backpack" reference</text>
+          </svg>
+          <div class="diagram-caption">The backpack picture: the outer call has finished, but the returned function keeps an internal reference (spec name: <code>[[Environment]]</code>) to the environment where it was born. As long as the function is reachable, <code>count</code> lives on, and every call reads and updates that same <code>count</code>.</div>
+        </div>
+        <h3>A closure that changes its state</h3>
+        <p>Reading a captured variable is nice, but closures can also <em>write</em> to it. That turns a function into something with memory.</p>
+        <div class="code-block" data-label="id-generator.js">
+<pre><code>function idGenerator() {
+  let count = 1;
+  return function generate() {
+    return count++;   // read AND update the captured variable
+  };
+}
+
+const nextId = idGenerator();
+console.log(nextId()); // 1
+console.log(nextId()); // 2
+console.log(nextId()); // 3</code></pre>
+        </div>
+        <p>Between the calls, <code>count</code> is stored nowhere visible: not in a global, not in an object property. It lives only inside the closure's backpack. This is used everywhere in real code: React hooks, debounce and throttle helpers, memoisation caches, and every event handler that remembers something.</p>
+        <details class="reveal">
+          <summary>Quick check: <code>outerFunction</code> has already returned. Why was <code>outerVariable</code> not garbage collected?</summary>
+          <div class="reveal-body"><p>Garbage collection removes only values that are no longer reachable. The returned <code>innerFunction</code> is still reachable through <code>myClosure</code>, and it holds a reference to the environment that contains <code>outerVariable</code>. Reachable through a chain means reachable, so the environment is kept alive. It is freed only when <code>myClosure</code> itself becomes unreachable.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================ 8 -->
+      <section class="topic" id="closures-private-state" data-tags="closure,private state,counter,encapsulation,getcount,information hiding">
+        <h2>Closures for Private State</h2>
+        <p class="lede">Return several functions from the same outer call and they share one hidden environment: real private variables, enforced by the language.</p>
+        <p>The counter below returns an object with three methods. All three were created during the <em>same</em> call of <code>createCounter</code>, so all three captured the <em>same</em> <code>count</code>. Outside code can only talk to <code>count</code> through them. This is <strong>encapsulation</strong> (hiding data behind a controlled interface) without classes.</p>
+        <div class="code-block" data-label="create-counter.js">
+<pre><code>function createCounter() {
+  let count = 0;                          // private state
+  return {
+    increment() { return ++count; },      // ++count: update, then return
+    decrement() { return --count; },
+    getCount()  { return count; },
+  };
+}
+
+const counter = createCounter();
+console.log(counter.increment()); // 1
+console.log(counter.increment()); // 2
+console.log(counter.getCount());  // 2
+console.log(counter.decrement()); // 1
+console.log(counter.count);       // undefined : there is NO way in</code></pre>
+        </div>
+        <div class="output-block">1
+2
+2
+1
+undefined</div>
+        <div class="callout warn" data-title="count++ vs ++count in return position">
+          <p><code>return count++</code> returns the <em>old</em> value and then increments, so the first call would return <code>0</code>. <code>return ++count</code> increments first and returns the new value. Both update the closure correctly; they just report differently. Pick one on purpose, or write two plain statements: <code>count++; return count;</code></p>
+        </div>
+        <p>Every call of <code>createCounter()</code> runs the outer function again and builds a brand new environment. Two counters therefore never interfere with each other.</p>
+        <div class="playground" data-title="Try it: a counter factory with truly private state">
+<pre class="playground-src">function createCounter() {
+  let count = 0; // private: only the returned methods can see this
+  return {
+    increment() { return ++count; },
+    decrement() { return --count; },
+    getCount()  { return count; },
+  };
+}
+
+const counter = createCounter();
+console.log(counter.increment()); // 1
+console.log(counter.increment()); // 2
+console.log(counter.decrement()); // 1
+console.log(counter.getCount());  // 1
+
+// try to cheat from outside:
+console.log(counter.count);       // undefined
+counter.count = 999;              // just adds a useless property
+console.log(counter.getCount());  // still 1: the real count is untouched
+
+// a second counter gets its OWN environment:
+const other = createCounter();
+console.log(other.getCount());    // 0</pre>
+        </div>
+      </section>
+
+      <!-- ================================================ 9 -->
+      <section class="topic" id="closure-factory-functions" data-tags="factory function,closure,createExponentFunction,uniqueIdGenerator,function that returns function">
+        <h2>Closures for Factory Functions</h2>
+        <p class="lede">A factory function takes a value, bakes it into a new function via closure, and returns that specialised function.</p>
+        <p>A <strong>factory function</strong> is a function whose job is to manufacture other functions. The parameter of the factory becomes a captured variable of the product, so each product is a customised version of the same template.</p>
+        <div class="code-block" data-label="exponent-factory.js">
+<pre><code>function createExponentFunction(exp) {
+  return function (val) {
+    return val ** exp;   // exp is captured from the factory call
+  };
+}
+
+const square = createExponentFunction(2);
+const cube   = createExponentFunction(3);
+
+console.log(square(2)); // 4
+console.log(square(3)); // 9
+console.log(cube(2));   // 8</code></pre>
+        </div>
+        <div class="output-block">4
+9
+8</div>
+        <p>How <code>square</code> works, step by step. Calling <code>createExponentFunction(2)</code> creates an environment where <code>exp</code> is <code>2</code>, then returns the inner function, which captured that environment. So <code>square</code> behaves exactly as if it were written <code>function (val) { return val ** 2; }</code>. Calling <code>square(3)</code> computes <code>3 ** 2</code>, which is <code>9</code>. The <code>cube</code> function came from a <em>separate</em> factory call, so it owns a separate environment where <code>exp</code> is <code>3</code>. Fixing some arguments now to get a simpler function for later is also called <strong>partial application</strong>.</p>
+        <h3>Factories with mutable state</h3>
+        <p>The captured value does not have to stay constant. Combine the factory idea with a counter and you get independent ID generators, one sequence per factory call.</p>
+        <div class="code-block" data-label="unique-id-generator.js">
+<pre><code>function uniqueIdGenerator(prefix) {
+  let id = 0;
+  return function () {
+    id++;
+    return `${prefix}-${id}`;  // captures BOTH prefix and id
+  };
+}
+
+const getBookId = uniqueIdGenerator("book"); // environment A: prefix "book", id 0
+const getUserId = uniqueIdGenerator("user"); // environment B: prefix "user", id 0
+
+console.log(getBookId()); // "book-1"
+console.log(getBookId()); // "book-2"
+console.log(getUserId()); // "user-1"   (its own id, not 3!)
+console.log(getUserId()); // "user-2"</code></pre>
+        </div>
+        <div class="output-block">book-1
+book-2
+user-1
+user-2</div>
+        <p>The key observation: <code>getUserId()</code> returned <code>"user-1"</code>, not <code>"user-3"</code>. The two generators do not share <code>id</code>, because each factory call built its own environment. One closure per call, always.</p>
+      </section>
+
+      <!-- ================================================ 10 -->
+      <section class="topic" id="closures-event-listeners" data-tags="closure,event listener,addEventListener,dom,counter button,global pollution">
+        <h2>Closures with Event Listeners</h2>
+        <p class="lede">Event handlers usually need to remember something between clicks; a closure gives each handler its own private memory instead of a global variable.</p>
+        <p>Suppose a button should count its clicks. The naive version stores the count in a global variable. It works, but the counter is exposed to the whole program, and a second button would need a second global with a different name.</p>
+        <div class="code-block" data-label="global-count.js">
+<pre><code>// works, but pollutes the global scope
+let count = 0;
+document.querySelector("button").addEventListener("click", () =&gt; {
+  count++;
+  console.log(count);
+});</code></pre>
+        </div>
+        <p>The closure version wraps the state in an IIFE. The IIFE runs exactly once, creates a private <code>count</code>, and returns the real handler. The handler closes over <code>count</code>, so the state survives between clicks and nobody else can touch it.</p>
+        <div class="code-block" data-label="iife-handler.js">
+<pre><code>document.querySelector("button").addEventListener(
+  "click",
+  (function () {
+    let count = 0;            // private to this one listener
+    return function () {      // THIS is what addEventListener receives
+      count++;
+      console.log(count);
+    };
+  })()                        // note the (): we pass the RETURNED function
+);</code></pre>
+        </div>
+        <h3>One factory, many independent buttons</h3>
+        <p>The cleaner pattern is a named factory. Each call wires one button and gives it a fresh <code>count</code>. Note that the handler captures two variables from the factory call: <code>count</code> and <code>btn</code> itself.</p>
+        <div class="code-block" data-label="counter-buttons.js">
+<pre><code>function createCounterButton(id) {
+  const btn = document.getElementById(id);
+  let count = 0;                          // one count PER call
+  btn.addEventListener("click", function () {
+    count++;                              // closure over count and btn
+    btn.innerText = `clicked ${count} times`;
+  });
+}
+
+createCounterButton("btn1");
+createCounterButton("btn2");
+createCounterButton("btn3");
+// three buttons, three environments, three independent counts,
+// and zero global variables</code></pre>
+        </div>
+        <div class="callout tip" data-title="This pattern is everywhere">
+          <p>Almost every real event handler is a closure. Handlers capture form state, configuration options, the element they belong to, or an <code>AbortController</code> for cleanup. When you later remove a listener, the closure (and its captured variables) becomes collectable again, which is why long lived listeners holding big objects can leak memory.</p>
+        </div>
+        <p>Playgrounds on this page have no visible page area (no DOM), so you cannot click anything there. The live demo in the next topic is the DOM version, wired for real on this very page.</p>
+      </section>
+
+      <!-- ================================================ 11 -->
+      <section class="topic" id="closures-in-loops" data-tags="closure,loop,var,let,setTimeout,loop bug,per-iteration binding,iife fix">
+        <h2>Closures in Loops: The Classic var Bug</h2>
+        <p class="lede">Wire up callbacks inside a <code>var</code> loop and they all report the same final counter value, because they all captured one shared variable.</p>
+        <p>Here is the bug in its most famous form. Read it and predict the output before looking below.</p>
+        <div class="code-block" data-label="the-bug.js">
+<pre><code>for (var i = 0; i &lt; 3; i++) {
+  setTimeout(function () {
+    console.log(i);
+  }, 1000);
+}</code></pre>
+        </div>
+        <div class="output-block">3
+3
+3</div>
+        <p>Why. Two facts combine. Fact one: <code>var i</code> is function scoped, so the whole loop shares <em>one single</em> <code>i</code>. All three callbacks capture that same variable, not its current value. Fact two: <code>setTimeout</code> callbacks run later, from the event queue, only after the current code (including the whole loop) has finished. By that time the shared <code>i</code> has already reached <code>3</code>, the value that ended the loop. Each callback then looks up <code>i</code> through its closure and finds <code>3</code>.</p>
+        <div class="callout danger" data-title="Closures capture variables, not values">
+          <p>A closure does not take a snapshot of the value at capture time. It keeps a live link to the <em>variable</em>. If the variable changes later, every closure over it sees the change. The whole bug (and both fixes) follow from this one sentence.</p>
+        </div>
+        <h3>The two fixes</h3>
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ var: one shared binding">
+            <div class="code-block"><pre><code>for (var i = 0; i &lt; 3; i++) {
+  setTimeout(function () {
+    console.log(i);
+  }, 1000);
+}
+// 3 3 3</code></pre></div>
+            <p>Three closures, one variable. The loop finishes first and leaves <code>i</code> at <code>3</code>.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ let: a fresh binding per iteration">
+            <div class="code-block"><pre><code>for (let i = 0; i &lt; 3; i++) {
+  setTimeout(function () {
+    console.log(i);
+  }, 1000);
+}
+// 0 1 2</code></pre></div>
+            <p>With <code>let</code> in a loop head, the spec creates a <em>new</em> <code>i</code> for every iteration and copies the value forward. Each closure captures its own <code>i</code>.</p>
+          </div>
+        </div>
+        <p>Before <code>let</code> existed, the fix was an IIFE. Calling a function creates a new scope, so passing <code>i</code> in as an argument freezes its current value into a fresh variable <code>j</code>, one per iteration.</p>
+        <div class="code-block" data-label="iife-fix.js">
+<pre><code>for (var i = 0; i &lt; 3; i++) {
+  (function (j) {              // j is a NEW variable in a NEW scope
+    setTimeout(function () {
+      console.log(j);          // the callback closes over j, not i
+    }, 1000);
+  })(i);                       // current value of i copied into j
+}
+// 0 1 2</code></pre>
+        </div>
+        <div class="callout info" data-title="A third trick">
+          <p><code>setTimeout</code> accepts extra arguments after the delay and passes them to the callback: <code>setTimeout(console.log, 1000, i)</code> also prints <code>0 1 2</code>, because the current <em>value</em> of <code>i</code> is handed over immediately at call time. No closure over <code>i</code> is involved.</p>
+        </div>
+        <div class="playground" data-title="Try it: 3 3 3 versus 0 1 2 with setTimeout">
+<pre class="playground-src">// Version 1: var. One shared i for the whole loop.
+for (var i = 0; i &lt; 3; i++) {
+  setTimeout(function () {
+    console.log("var version:", i);
+  }, 300);
+}
+
+// Version 2: let. A fresh i per iteration.
+for (let i = 0; i &lt; 3; i++) {
+  setTimeout(function () {
+    console.log("let version:", i);
+  }, 600);
+}
+
+console.log("loops are done; the callbacks have not run yet");</pre>
+        </div>
+
+        <h3>Live demo: the same bug with real buttons</h3>
+        <p>The demo below is not a simulation. When this page loaded, one script wired Row A's buttons inside a loop declared with <code>var i</code>, and Row B's buttons inside an identical loop declared with <code>let i</code>. Each handler simply reports the <code>i</code> its closure sees. Click around and compare.</p>
+
+        <div class="widget" id="scope-loop-widget">
+          <div class="widget-title">var vs let loop wiring, live</div>
+          <p class="note">Every Row A button reports <code>3</code>. Every Row B button remembers its own number. Same loop body, one keyword different.</p>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 8px;">
+            <strong style="min-width:150px;">Row A: <code>var i</code></strong>
+            <button type="button" id="scope-var-btn-0">Button 0</button>
+            <button type="button" id="scope-var-btn-1">Button 1</button>
+            <button type="button" id="scope-var-btn-2">Button 2</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;">
+            <strong style="min-width:150px;">Row B: <code>let i</code></strong>
+            <button type="button" id="scope-let-btn-0">Button 0</button>
+            <button type="button" id="scope-let-btn-1">Button 1</button>
+            <button type="button" id="scope-let-btn-2">Button 2</button>
+          </div>
+          <div class="code-block" data-label="how these rows were actually wired">
+<pre><code>// Row A: ONE shared i survives this loop (it is 3 by the time you click)
+for (var i = 0; i &lt; 3; i++) {
+  rowAButtons[i].addEventListener("click", function () {
+    log("my handler sees i = " + i);
+  });
+}
+
+// Row B: a FRESH i is created for every iteration
+for (let i = 0; i &lt; 3; i++) {
+  rowBButtons[i].addEventListener("click", function () {
+    log("my handler sees i = " + i);
+  });
+}</code></pre>
+          </div>
+          <div class="output-block" id="scope-loop-log" style="max-height:170px;overflow-y:auto;">Click any button above to see which i its handler reports.</div>
+          <p class="note" id="scope-loop-explain" style="margin:10px 0;">The explanation panel updates here after each click.</p>
+          <button type="button" id="scope-loop-reset">Reset log</button>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: why does changing <code>var i</code> to <code>let i</code> fix the bug, when the loop body is byte-for-byte identical?</summary>
+          <div class="reveal-body"><p>Because the fix changes what the closures capture. Closures capture variables, not values. With <code>var</code>, the loop has exactly one <code>i</code>, all handlers share it, and it holds <code>3</code> once the loop ends. With <code>let</code>, the language creates a brand new <code>i</code> binding for each iteration (copying the current value into it), so each handler's closure holds a different variable frozen at <code>0</code>, <code>1</code>, or <code>2</code>. The body is identical; the environments are not.</p></div>
+        </details>
+      </section>
+
+      <script>
+      (function () {
+        var logEl = document.getElementById("scope-loop-log");
+        var explainEl = document.getElementById("scope-loop-explain");
+        var DEFAULT_EXPLAIN = "The explanation panel updates here after each click.";
+        var EXPLAIN_VAR = 'Row A was wired with "var i". var creates ONE binding for the whole surrounding function, so all three handlers closed over the same single i. The wiring loop finished while the page loaded and left that shared i at 3. Every Row A button therefore reports 3, no matter which one you click.';
+        var EXPLAIN_LET = 'Row B was wired with "let i". In a for loop head, let creates a FRESH binding for every iteration and copies the value forward. Each handler captured its own i (0, 1 or 2), so each Row B button remembers the iteration that wired it.';
+        var cleared = false;
+
+        function addLine(text) {
+          if (!cleared) { logEl.textContent = ""; cleared = true; }
+          var line = document.createElement("div");
+          line.textContent = text;
+          logEl.appendChild(line);
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        // Row A: honestly wired with var. One shared i; it is 3 once this loop ends.
+        for (var i = 0; i < 3; i++) {
+          document.getElementById("scope-var-btn-" + i).addEventListener("click", function (e) {
+            addLine('Row A (var) "' + e.target.textContent + '" clicked -> my handler sees i = ' + i);
+            explainEl.textContent = EXPLAIN_VAR;
+          });
+        }
+
+        // Row B: honestly wired with let. A fresh i per iteration, captured per handler.
+        for (let i = 0; i < 3; i++) {
+          document.getElementById("scope-let-btn-" + i).addEventListener("click", function (e) {
+            addLine('Row B (let) "' + e.target.textContent + '" clicked -> my handler sees i = ' + i);
+            explainEl.textContent = EXPLAIN_LET;
+          });
+        }
+
+        document.getElementById("scope-loop-reset").addEventListener("click", function () {
+          logEl.textContent = "Log cleared. Click any button above.";
+          cleared = false;
+          explainEl.textContent = DEFAULT_EXPLAIN;
+        });
+      })();
+      </script>
+
+    </main>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Tricky Parts · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">The Tricky Parts</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / The Tricky Parts</div>
+        <h1>The Tricky Parts</h1>
+        <p class="page-lede">A tour of the small surprises that trip up even experienced developers: numbers that do not add up, integers that stop being safe, a "not a number" value that is not equal to itself, two increment operators that behave differently, invisible semicolons, and generator functions that pause in the middle. Each one has a clear reason once you look under the hood.</p>
+        <div class="chips"><span class="chip">floating point</span><span class="chip">BigInt</span><span class="chip">NaN</span><span class="chip">increment</span><span class="chip">ASI</span><span class="chip">generators</span><span class="chip">Array.from</span></div>
+      </header>
+
+      <!-- ================================================ 1 -->
+      <section class="topic" id="float-imprecision" data-tags="floating point,float,0.1 + 0.2,imprecision,ieee 754,epsilon,rounding,toFixed,Number.EPSILON">
+        <h2>Floating Point Imprecision</h2>
+        <p class="lede">In JavaScript, <code>0.1 + 0.2</code> is not <code>0.3</code>. It is <code>0.30000000000000004</code>. This is not a bug, it is how decimal fractions are stored in binary.</p>
+        <p>JavaScript has one number type for everything. Every number, whether it looks like an integer or a decimal, is stored as a <strong>double precision floating point</strong> value. "Floating point" means the computer keeps a fixed number of binary digits and lets the decimal point float. This format follows an international standard called <strong>IEEE 754</strong>.</p>
+        <p>The trouble is that some decimal fractions cannot be written exactly in binary. The value <code>0.1</code> in binary is a repeating fraction, the same way <code>1/3</code> is <code>0.3333...</code> in normal decimal. The computer stores the closest value it can, then does the same for <code>0.2</code>. When you add those two rounded values, the tiny errors add up and become visible.</p>
+
+        <div class="code-block" data-label="floats.js">
+<pre><code>console.log(0.1 + 0.2);        // 0.30000000000000004
+console.log(0.1 + 0.2 === 0.3); // false
+
+// 0.1 is really stored as roughly
+// 0.1000000000000000055511151231257827021181583404541015625
+</code></pre>
+        </div>
+
+        <div class="callout warn" data-title="Never compare floats with ===">
+          <p>Because the stored value can be off by a tiny amount, comparing two floating point results with <code>===</code> is unsafe. <code>0.1 + 0.2 === 0.3</code> is <code>false</code>. Use a tolerance check instead.</p>
+        </div>
+
+        <h3>The fix: compare with a small tolerance (epsilon)</h3>
+        <p>Instead of asking "are these exactly equal", ask "are these close enough". The gap you allow is called an <strong>epsilon</strong> (a very small number). If the distance between the two values is smaller than the epsilon, treat them as equal.</p>
+
+        <div class="code-block" data-label="areFloatsEqual.js">
+<pre><code>function areFloatsEqual(a, b, epsilon = 1e-10) {
+  return Math.abs(a - b) &lt; epsilon;
+}
+
+console.log(areFloatsEqual(0.3, 0.1 + 0.2)); // true
+</code></pre>
+        </div>
+        <p><code>Math.abs</code> gives the distance between the two numbers as a positive value. <code>1e-10</code> is scientific notation for <code>0.0000000001</code>. JavaScript also has a built in constant, <code>Number.EPSILON</code>, which is the smallest gap between two representable numbers near 1. It is a common default epsilon.</p>
+
+        <div class="callout tip" data-title="For money, do not use floats">
+          <p>When you handle money, store amounts as whole cents (integers), or use a decimal library. Then <code>10 + 20</code> cents is exactly <code>30</code> cents, with no floating point surprise.</p>
+        </div>
+
+        <div class="playground" data-title="See the imprecision, then round it away">
+<pre class="playground-src">console.log("raw:", 0.1 + 0.2);
+console.log("=== 0.3 ?", 0.1 + 0.2 === 0.3);
+
+// Rounding to a fixed number of decimals returns a string.
+console.log("toFixed:", (0.1 + 0.2).toFixed(2));    // "0.30"
+console.log("back to number:", Number((0.1 + 0.2).toFixed(2)));
+
+// The tolerance approach:
+const closeEnough = (a, b, eps = Number.EPSILON) =&gt; Math.abs(a - b) &lt; eps;
+console.log("closeEnough:", closeEnough(0.1 + 0.2, 0.3));</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what does <code>(0.1 + 0.2).toFixed(2)</code> return, and what type is it?</summary>
+          <div class="reveal-body">
+            <p>It returns the <strong>string</strong> <code>"0.30"</code>, not the number <code>0.3</code>. <code>toFixed</code> always returns a string. If you need a number back, wrap it: <code>Number((0.1 + 0.2).toFixed(2))</code> gives <code>0.3</code>.</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================================================ 2 -->
+      <section class="topic" id="bigint" data-tags="bigint,large numbers,MAX_SAFE_INTEGER,MAX_VALUE,integer,precision,n suffix">
+        <h2>BigInt and Really Large Numbers</h2>
+        <p class="lede">Regular numbers stop being trustworthy above about nine quadrillion. <code>BigInt</code> is a separate number type for integers of any size.</p>
+        <p>Because numbers use a fixed number of bits, there is a largest integer that JavaScript can represent exactly. That limit is <code>Number.MAX_SAFE_INTEGER</code>, which equals <code>9007199254740991</code> (about 9 quadrillion). "Safe" means every integer up to this value has its own exact representation. Above it, the gaps between representable integers grow larger than 1, so some integers simply cannot be stored and get rounded to a neighbour.</p>
+
+        <div class="code-block" data-label="limits.js">
+<pre><code>Number.MAX_VALUE;         // 1.7976931348623157e+308  (largest float at all)
+Number.MAX_SAFE_INTEGER;  // 9007199254740991
+Number.MIN_SAFE_INTEGER;  // -9007199254740991
+</code></pre>
+        </div>
+
+        <p>Watch what happens when we step past the safe limit. Two different sums give the <em>same</em> answer, which should be impossible for correct integer math:</p>
+
+        <div class="code-block" data-label="unsafe.js">
+<pre><code>Number.MAX_SAFE_INTEGER + 1; // 9007199254740992  (this one is fine)
+Number.MAX_SAFE_INTEGER + 2; // 9007199254740992  (WRONG, should be ...993)
+
+// ...993 cannot be represented, so it rounds down to ...992.
+console.log(9007199254740992 === 9007199254740993); // true (!)
+</code></pre>
+        </div>
+
+        <div class="callout danger" data-title="Silent wrong answers">
+          <p>This is dangerous because JavaScript does not throw an error. It quietly gives you a wrong number. Database IDs, timestamps in nanoseconds, and cryptographic values can all exceed the safe range.</p>
+        </div>
+
+        <h3>Enter BigInt</h3>
+        <p>A <strong>BigInt</strong> is a number type that can hold integers of any size, with no rounding. There are two ways to make one:</p>
+        <ul>
+          <li>Add the letter <code>n</code> to the end of an integer literal: <code>9007199254740993n</code>.</li>
+          <li>Call the <code>BigInt()</code> function: <code>BigInt(10)</code>.</li>
+        </ul>
+
+        <div class="code-block" data-label="bigint.js">
+<pre><code>const bigBoy = 9007199254740993n;
+console.log(bigBoy + 1n); // 9007199254740994n  (exact, no rounding)
+
+console.log(typeof 10n);  // "bigint"
+</code></pre>
+        </div>
+
+        <div class="callout warn" data-title="BigInt rules and limits">
+          <p>You cannot mix a BigInt with a regular number in math: <code>10n + 5</code> throws a <code>TypeError</code>. Convert one side first, for example <code>10n + BigInt(5)</code>. BigInt is integer only, so <code>10n / 3n</code> is <code>3n</code> (the fraction is dropped), and decimals like <code>1.5n</code> are not allowed. Comparison with <code>==</code> across types works (<code>10n == 10</code> is <code>true</code>) but strict <code>===</code> does not (<code>10n === 10</code> is <code>false</code>).</p>
+        </div>
+
+        <div class="playground" data-title="Prove the unsafe integer bug, then fix it with BigInt">
+<pre class="playground-src">// Two different sums, same result: the giveaway that we left the safe zone.
+console.log(9007199254740992 === 9007199254740993); // true
+
+// BigInt keeps every digit exact:
+const a = 9007199254740993n;
+console.log(a + 1n);          // 9007199254740994n
+console.log(typeof a);        // "bigint"
+
+// Mixing types throws, so convert first:
+try {
+  console.log(10n + 5);
+} catch (e) {
+  console.log("Error:", e.message);
+}
+console.log(10n + BigInt(5)); // 15n</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: why does <code>9007199254740992 === 9007199254740993</code> return <code>true</code>?</summary>
+          <div class="reveal-body">
+            <p>Both are above <code>Number.MAX_SAFE_INTEGER</code>. The odd value <code>...993</code> has no exact floating point representation, so it rounds to the nearest representable value, which is <code>...992</code>. Both literals therefore become the same stored number, and comparing them gives <code>true</code>.</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================================================ 3 -->
+      <section class="topic" id="nan-checks" data-tags="NaN,isNaN,Number.isNaN,not a number,coercion,comparison">
+        <h2>isNaN vs Number.isNaN</h2>
+        <p class="lede"><code>NaN</code> means "Not a Number". It is the one value in JavaScript that is not equal to itself, and the two functions that test for it behave differently.</p>
+        <p><code>NaN</code> appears when a math operation has no meaningful numeric answer. Common sources are <code>0 / 0</code>, <code>Math.sqrt(-1)</code>, and <code>Number("hello")</code> (trying to turn text that is not a number into a number).</p>
+
+        <div class="code-block" data-label="nan.js">
+<pre><code>console.log(0 / 0);            // NaN
+console.log(Math.sqrt(-1));   // NaN
+console.log(Number("hello")); // NaN
+
+// The strangest rule in the language:
+console.log(NaN === NaN);     // false
+console.log(NaN !== NaN);     // true
+</code></pre>
+        </div>
+        <p>Because <code>NaN</code> is not equal to itself, you cannot check for it with <code>x === NaN</code>. That comparison is always <code>false</code>. You need a function.</p>
+
+        <h3>The two functions do not agree</h3>
+        <p>The old global <code>isNaN(x)</code> first <strong>coerces</strong> its argument to a number (tries to convert it), then checks if the result is <code>NaN</code>. This means a non numeric string like <code>"nope"</code> is first turned into <code>NaN</code> by the conversion, so <code>isNaN</code> reports <code>true</code> even though the original value was a perfectly good string.</p>
+        <p>The newer <code>Number.isNaN(x)</code> does <strong>no coercion</strong>. It returns <code>true</code> only when the value is already the actual <code>NaN</code> value. Everything else, including <code>"nope"</code>, returns <code>false</code>.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ global isNaN (coerces first)">
+            <div class="code-block"><pre><code>isNaN(0 / 0);   // true
+isNaN(0 / 1);   // false
+isNaN("nope");  // true
+// "nope" is coerced to NaN,
+// so this lies about the input.</code></pre></div>
+          </div>
+          <div class="compare-item good" data-title="✓ Number.isNaN (no coercion)">
+            <div class="code-block"><pre><code>Number.isNaN(0 / 0);   // true
+Number.isNaN(0 / 1);   // false
+Number.isNaN("nope");  // false
+// Only the true NaN value
+// returns true. Safer.</code></pre></div>
+          </div>
+        </div>
+
+        <div class="callout tip" data-title="Rule of thumb">
+          <p>Prefer <code>Number.isNaN</code>. Reach for the global <code>isNaN</code> only when you actually want the "can this be coerced into a number" behaviour, which is rare.</p>
+        </div>
+
+        <div class="playground" data-title="Watch the two functions disagree">
+<pre class="playground-src">const values = [0 / 0, 42, "nope", "  ", undefined, "123"];
+for (const v of values) {
+  console.log(
+    JSON.stringify(v),
+    "-&gt; isNaN:", isNaN(v),
+    "| Number.isNaN:", Number.isNaN(v)
+  );
+}
+// Notice "nope", "  " and undefined split the two functions.</pre>
+        </div>
+      </section>
+
+      <!-- ================================================ 4 -->
+      <section class="topic" id="increment" data-tags="post increment,pre increment,x++,++x,side effect,counter,expression value">
+        <h2>Post Increment vs Pre Increment</h2>
+        <p class="lede">Both <code>x++</code> and <code>++x</code> add one to <code>x</code>. The difference is the value the expression itself hands back: the old value, or the new value.</p>
+        <p>An <strong>expression</strong> is a piece of code that produces a value. When you write <code>let z = a++</code>, two things happen: the variable <code>a</code> is increased, and the expression <code>a++</code> produces a value that gets assigned to <code>z</code>. The question is which value.</p>
+        <ul>
+          <li><strong>Post increment</strong> <code>a++</code> returns the value <em>before</em> adding, then increases <code>a</code>. "Use the old value, then bump up."</li>
+          <li><strong>Pre increment</strong> <code>++a</code> increases <code>a</code> first, then returns the <em>new</em> value. "Bump up, then use the new value."</li>
+        </ul>
+
+        <div class="code-block" data-label="increment.js">
+<pre><code>let a = 3;
+let z = a++;   // z gets the OLD value (3), then a becomes 4
+console.log(z); // 3
+console.log(a); // 4
+
+let b = 3;
+let w = ++b;   // b becomes 4 first, then w gets the NEW value (4)
+console.log(w); // 4
+console.log(b); // 4
+</code></pre>
+        </div>
+
+        <div class="callout info" data-title="Why post increment is handy">
+          <p>Post increment is a natural fit for "give out the current number, then prepare the next one". A counter that hands out IDs is the classic example.</p>
+        </div>
+
+        <div class="code-block" data-label="counter.js">
+<pre><code>class Counter {
+  constructor() {
+    this.current = 1;
+  }
+  next() {
+    return this.current++; // return current, THEN increase for next time
+  }
+}
+
+const c = new Counter();
+console.log(c.next()); // 1  (returned old value)
+console.log(c.next()); // 2
+console.log(c.next()); // 3
+</code></pre>
+        </div>
+
+        <div class="playground" data-title="Predict, then run">
+<pre class="playground-src">let i = 5;
+console.log(i++); // ?
+console.log(i);   // ?
+console.log(++i); // ?
+console.log(i);   // ?
+
+// A common trap in one line:
+let n = 0;
+const result = n++ + ++n; // (0) + (2)
+console.log("result:", result, "n:", n);</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: after <code>let n = 0; const r = n++ + ++n;</code> what are <code>r</code> and <code>n</code>?</summary>
+          <div class="reveal-body">
+            <p><code>n++</code> yields <code>0</code> and makes <code>n</code> become <code>1</code>. Then <code>++n</code> makes <code>n</code> become <code>2</code> and yields <code>2</code>. So <code>r = 0 + 2 = 2</code> and <code>n = 2</code>.</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================================================ 5 -->
+      <section class="topic" id="semicolons-asi" data-tags="semicolons,ASI,automatic semicolon insertion,return,newline,line break">
+        <h2>Semicolons and Automatic Semicolon Insertion (ASI)</h2>
+        <p class="lede">JavaScript lets you skip semicolons because it inserts them for you. This process, called ASI, follows fixed rules, and one of those rules can silently break a <code>return</code> statement.</p>
+        <p>Semicolons mark the end of a statement. If you leave them out, the JavaScript engine adds them during parsing through <strong>Automatic Semicolon Insertion</strong> (ASI). Most of the time this is invisible and harmless. The problem is that ASI is driven by line breaks and a few mechanical rules, not by what you meant.</p>
+
+        <h3>The famous return bug</h3>
+        <p>ASI has a special rule: if a line break appears right after <code>return</code> (and a few other keywords), a semicolon is inserted immediately. The engine does not look ahead to the next line to see if you were going to return something.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Object on the next line">
+            <div class="code-block"><pre><code>function make() {
+  return
+  {
+    name: "blah"
+  };
+}
+
+console.log(make()); // undefined</code></pre></div>
+            <p>ASI puts a semicolon right after <code>return</code>, so the function returns nothing. The object below becomes unreachable dead code.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Opening brace on the same line">
+            <div class="code-block"><pre><code>function make() {
+  return {
+    name: "blah"
+  };
+}
+
+console.log(make()); // { name: "blah" }</code></pre></div>
+            <p>Keeping the <code>{</code> on the same line as <code>return</code> tells the engine the value continues, so it is returned correctly.</p>
+          </div>
+        </div>
+
+        <div class="callout warn" data-title="The one rule to remember">
+          <p>Never put a line break between <code>return</code> and the value you want to return. The same trap applies to <code>throw</code>, <code>break</code>, <code>continue</code>, and <code>yield</code>.</p>
+        </div>
+
+        <p>Whether you use semicolons everywhere or omit them is a style choice, and both are valid. What matters is understanding that the engine will insert them, so you write your line breaks with that in mind.</p>
+
+        <div class="playground" data-title="See the return newline bug live">
+<pre class="playground-src">function brokenReturn() {
+  return
+  {
+    name: "blah"
+  };
+}
+
+function goodReturn() {
+  return {
+    name: "blah"
+  };
+}
+
+console.log("broken:", brokenReturn()); // undefined
+console.log("good:  ", goodReturn());   // { name: "blah" }</pre>
+        </div>
+      </section>
+
+      <!-- ================================================ 6 -->
+      <section class="topic" id="generators" data-tags="generators,function*,yield,next,iterator,suspended,done,value,fibonacci">
+        <h2>Generator Functions</h2>
+        <p class="lede">A generator is a function that can pause in the middle, hand back a value, and later continue exactly where it left off. You write it with <code>function*</code> and pause it with <code>yield</code>.</p>
+        <p>A normal function runs from top to bottom in one go and returns once. A <strong>generator function</strong> is different. Calling it does not run the body. Instead it returns a <strong>generator object</strong>, which is a special kind of <strong>iterator</strong> (an object you pull values out of one at a time).</p>
+        <p>You drive it by calling <code>.next()</code>. Each call runs the body until it reaches a <code>yield</code>, then pauses and returns an object shaped like <code>{ value, done }</code>. The <code>value</code> is what you yielded. The <code>done</code> flag is <code>false</code> while there is more to come, and <code>true</code> when the generator has finished.</p>
+
+        <div class="code-block" data-label="cats.js">
+<pre><code>function* myCats() {
+  yield "Blue";
+  yield "Kitty";
+  yield "Cream";
+}
+
+const gen = myCats();
+console.log(gen.next()); // { value: "Blue",  done: false }
+console.log(gen.next()); // { value: "Kitty", done: false }
+console.log(gen.next()); // { value: "Cream", done: false }
+console.log(gen.next()); // { value: undefined, done: true }
+</code></pre>
+        </div>
+        <p>Notice the last call. Once every <code>yield</code> is used up, the generator returns <code>{ value: undefined, done: true }</code>. From then on it stays finished.</p>
+
+        <h3>Infinite sequences without an infinite loop hanging your program</h3>
+        <p>Because a generator pauses at each <code>yield</code>, a <code>while (true)</code> loop inside it is safe. It never runs forever in one shot. It only advances one step each time you call <code>.next()</code>. This lets you describe an endless sequence, like all even numbers or the Fibonacci sequence, and take just as many values as you need.</p>
+
+        <div class="code-block" data-label="infinite.js">
+<pre><code>function* evens(n) {
+  while (true) {
+    yield n;
+    n += 2;
+  }
+}
+
+const e = evens(10);
+console.log(e.next().value); // 10
+console.log(e.next().value); // 12
+console.log(e.next().value); // 14
+
+function* fibonacci() {
+  let a = 0, b = 1;
+  while (true) {
+    yield a;
+    [a, b] = [b, a + b]; // advance the pair
+  }
+}
+
+const f = fibonacci();
+console.log(f.next().value); // 0
+console.log(f.next().value); // 1
+console.log(f.next().value); // 1
+console.log(f.next().value); // 2
+console.log(f.next().value); // 3
+</code></pre>
+        </div>
+
+        <div class="callout info" data-title="The lifecycle in words">
+          <p>A generator moves between three states. It starts <strong>suspended</strong> (created but not started). Each <code>.next()</code> makes it <strong>running</strong> until the next <code>yield</code>, where it goes back to <strong>suspended</strong>. When the body finishes, it becomes <strong>done</strong> and cannot run again.</p>
+        </div>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Generator lifecycle: suspended, running, done">
+            <defs>
+              <marker id="tp-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+                <path d="M0,0 L8,3 L0,6 Z" fill="var(--muted)"></path>
+              </marker>
+            </defs>
+            <rect x="30" y="70" width="170" height="64" rx="10" fill="var(--surface)" stroke="var(--border)"></rect>
+            <text x="115" y="98" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="bold">Suspended</text>
+            <text x="115" y="118" text-anchor="middle" fill="var(--muted)" font-size="11">paused at a yield</text>
+
+            <rect x="265" y="70" width="170" height="64" rx="10" fill="var(--surface)" stroke="var(--accent)"></rect>
+            <text x="350" y="98" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="bold">Running</text>
+            <text x="350" y="118" text-anchor="middle" fill="var(--muted)" font-size="11">executing to next yield</text>
+
+            <rect x="500" y="70" width="170" height="64" rx="10" fill="var(--surface)" stroke="var(--bad)"></rect>
+            <text x="585" y="98" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="bold">Done</text>
+            <text x="585" y="118" text-anchor="middle" fill="var(--muted)" font-size="11">done: true, cannot resume</text>
+
+            <line x1="200" y1="95" x2="262" y2="95" stroke="var(--muted)" marker-end="url(#tp-arrow)"></line>
+            <text x="231" y="86" text-anchor="middle" fill="var(--muted)" font-size="10">next()</text>
+            <path d="M 350 70 C 320 30, 280 30, 260 66" fill="none" stroke="var(--muted)" marker-end="url(#tp-arrow)"></path>
+            <text x="300" y="34" text-anchor="middle" fill="var(--muted)" font-size="10">hit yield, pause</text>
+            <line x1="435" y1="110" x2="497" y2="110" stroke="var(--muted)" marker-end="url(#tp-arrow)"></line>
+            <text x="466" y="128" text-anchor="middle" fill="var(--muted)" font-size="10">body ends</text>
+          </svg>
+          <div class="diagram-caption">A generator ping pongs between suspended and running on every <code>next()</code>, until the body finishes and it becomes done.</div>
+        </div>
+
+        <div class="playground" data-title="Step through a generator with next()">
+<pre class="playground-src">function* countdown(from) {
+  while (from &gt; 0) {
+    yield from;
+    from--;
+  }
+  return "liftoff";
+}
+
+const gen = countdown(3);
+console.log(gen.next()); // { value: 3, done: false }
+console.log(gen.next()); // { value: 2, done: false }
+console.log(gen.next()); // { value: 1, done: false }
+console.log(gen.next()); // { value: "liftoff", done: true }
+console.log(gen.next()); // { value: undefined, done: true }</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what does the 5th <code>.next()</code> return on a generator that only has 3 <code>yield</code>s and no <code>return</code> value?</summary>
+          <div class="reveal-body">
+            <p><code>{ value: undefined, done: true }</code>. Once the body finishes, every further <code>.next()</code> returns the same finished result. A <code>return x</code> inside the generator sets the <code>value</code> on the call that finishes it, but after that the value is <code>undefined</code>.</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================================================ 7 -->
+      <section class="topic" id="generators-useful" data-tags="generators use cases,lazy evaluation,pagination,batching,infinite,image batch,streaming">
+        <h2>When Generators Are Useful</h2>
+        <p class="lede">Generators shine when you want values produced on demand instead of all at once: paging through data, streaming, and infinite sequences.</p>
+        <p>The key idea is <strong>lazy evaluation</strong>: work is done only when a value is actually asked for. Imagine you have a list of one thousand image URLs but the screen shows ten at a time. You do not want to process all one thousand up front. A generator can hand back one batch of ten each time the user scrolls or clicks "load more".</p>
+
+        <div class="code-block" data-label="imageBatches.js">
+<pre><code>// Build 1000 placeholder URLs (Array.from with a mapping function).
+const allImages = Array.from(
+  { length: 1000 },
+  (_, i) =&gt; `https://picsum.photos/id/${i}/640/480`
+);
+
+function* getBatchOfImages(images, batchSize = 10) {
+  let index = 0;
+  while (index &lt; images.length) {
+    yield images.slice(index, index + batchSize); // this batch only
+    index += batchSize;
+  }
+}
+
+const imageGen = getBatchOfImages(allImages);
+imageGen.next().value; // first 10 URLs (indexes 0..9)
+imageGen.next().value; // next 10 URLs (indexes 10..19)
+imageGen.next().value; // next 10 URLs (indexes 20..29)
+</code></pre>
+        </div>
+
+        <p>Each <code>.next()</code> computes only the slice it needs and then pauses. The remaining URLs are never touched until you ask for them. This is the same pattern behind "infinite scroll" feeds and paginated API results.</p>
+
+        <div class="callout tip" data-title="Where you meet generators in real code">
+          <p>Generators power lazy pipelines (produce values only as consumed), paging through large datasets, unique ID sources, and traversals of trees or graphs. Any generator also works directly in a <code>for...of</code> loop and with the spread operator, because a generator object is iterable.</p>
+        </div>
+
+        <div class="playground" data-title="Batch an array on demand">
+<pre class="playground-src">function* getBatches(items, size = 3) {
+  let index = 0;
+  while (index &lt; items.length) {
+    yield items.slice(index, index + size);
+    index += size;
+  }
+}
+
+const letters = ["a", "b", "c", "d", "e", "f", "g", "h"];
+const batches = getBatches(letters, 3);
+
+console.log(batches.next().value); // ["a","b","c"]
+console.log(batches.next().value); // ["d","e","f"]
+console.log(batches.next().value); // ["g","h"]
+
+// A generator is iterable, so for...of works too:
+for (const batch of getBatches([1,2,3,4,5], 2)) {
+  console.log("batch:", batch);
+}</pre>
+        </div>
+      </section>
+
+      <!-- ================================================ 8 -->
+      <section class="topic" id="array-from" data-tags="Array.from,iterable,array-like,Set,NodeList,mapping function,length,sequence">
+        <h2>Array.from: Building Arrays from Anything</h2>
+        <p class="lede"><code>Array.from</code> turns iterables and array like objects into real arrays, and it can map each value as it builds, all in one step.</p>
+        <p>Some things in JavaScript look like arrays but are not, so array methods like <code>.map</code> and <code>.filter</code> do not work on them. Examples are a <code>Set</code> (a collection of unique values), a <code>NodeList</code> (what <code>document.querySelectorAll</code> returns), a string (a sequence of characters), and the <code>arguments</code> object inside a function. <code>Array.from</code> copies their contents into a genuine array.</p>
+
+        <div class="code-block" data-label="from-iterables.js">
+<pre><code>Array.from("hello");          // ["h", "e", "l", "l", "o"]
+Array.from([1, 2, 3]);        // [1, 2, 3]  (a shallow copy)
+
+const set = new Set([1, 2, 3, 4]);
+Array.from(set);              // [1, 2, 3, 4]
+
+// A NodeList is array-like but not an array:
+// const buttons = document.querySelectorAll("button");
+// const buttonsArray = Array.from(buttons); // now .filter works
+</code></pre>
+        </div>
+
+        <h3>The second argument: a mapping function</h3>
+        <p><code>Array.from</code> takes an optional second argument, a function that transforms each value as the array is built. It works like calling <code>.map</code> afterwards, but in a single pass.</p>
+
+        <div class="code-block" data-label="from-mapping.js">
+<pre><code>Array.from("abcd", (x) =&gt; x.toUpperCase()); // ["A", "B", "C", "D"]
+
+const nums = new Set([1, 2, 3, 4]);
+Array.from(nums, (x) =&gt; x * 2);             // [2, 4, 6, 8]
+</code></pre>
+        </div>
+
+        <h3>Generating sequences from a length</h3>
+        <p>A plain object with a <code>length</code> property counts as "array like". Passing <code>{ length: n }</code> creates an array of that many slots. On its own the slots are <code>undefined</code>, but with a mapping function you can fill them, and the second parameter of that function is the <strong>index</strong>.</p>
+
+        <div class="code-block" data-label="from-sequences.js">
+<pre><code>Array.from({ length: 5 });                 // [undefined, undefined, undefined, undefined, undefined]
+Array.from({ length: 5 }, () =&gt; true);     // [true, true, true, true, true]
+Array.from({ length: 5 }, (_, i) =&gt; i);    // [0, 1, 2, 3, 4]
+Array.from({ length: 5 }, (_, i) =&gt; i * i);// [0, 1, 4, 9, 16]
+</code></pre>
+        </div>
+
+        <div class="callout info" data-title="A clean way to make ranges">
+          <p><code>Array.from({ length: n }, (_, i) =&gt; i)</code> is the idiomatic way to produce <code>[0, 1, ..., n-1]</code> without writing a loop. The underscore <code>_</code> is a convention for "an argument I do not use", here the element value, since we only care about the index.</p>
+        </div>
+
+        <div class="playground" data-title="Turn a Set, a string, and a length into arrays">
+<pre class="playground-src">// Deduplicate an array in one line: Set removes duplicates, Array.from rebuilds.
+const withDupes = [1, 2, 2, 3, 3, 3, 4];
+console.log(Array.from(new Set(withDupes))); // [1, 2, 3, 4]
+
+// Split a string into characters:
+console.log(Array.from("code")); // ["c", "o", "d", "e"]
+
+// Build a range and a times table:
+console.log(Array.from({ length: 6 }, (_, i) =&gt; i));       // [0..5]
+console.log(Array.from({ length: 5 }, (_, i) =&gt; (i + 1) * 3)); // [3,6,9,12,15]</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what is <code>Array.from({ length: 3 }, (_, i) =&gt; i * 10)</code>?</summary>
+          <div class="reveal-body">
+            <p><code>[0, 10, 20]</code>. The object <code>{ length: 3 }</code> makes three slots. The mapping function receives the value (unused, so <code>_</code>) and the index <code>i</code> for each slot: <code>0*10</code>, <code>1*10</code>, <code>2*10</code>.</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ================================================ WIDGET -->
+      <section class="topic" id="generator-stepper" data-tags="interactive,generator stepper,visualizer,yield,next,playground">
+        <h2>Interactive: Generator Stepper</h2>
+        <p class="lede">Press <em>next()</em> and watch a real generator pause and resume. The highlighted line shows exactly where the generator is parked, and the panel shows the honest <code>{ value, done }</code> it returned.</p>
+
+        <div class="widget">
+          <h3 class="widget-title" id="tricky-title">Generator Stepper</h3>
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <button type="button" class="primary" id="tricky-tab-counter">Countdown generator</button>
+            <button type="button" id="tricky-tab-fib">Infinite Fibonacci</button>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr; gap:14px;">
+            <div>
+              <pre id="tricky-src" style="margin:0; padding:14px 16px; background:var(--code-bg); border:1px solid var(--code-border); border-radius:10px; font-family:var(--mono); font-size:13px; line-height:1.7; overflow-x:auto;"></pre>
+            </div>
+            <div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+                <button type="button" class="primary" id="tricky-next">next()</button>
+                <button type="button" id="tricky-reset">Reset</button>
+                <span class="note" id="tricky-count">calls: 0</span>
+              </div>
+              <div id="tricky-result" style="padding:12px 14px; background:var(--bg-soft); border:1px dashed var(--border); border-radius:10px; font-family:var(--mono); font-size:13px; min-height:44px;">
+                Press <strong>next()</strong> to pull the first value.
+              </div>
+              <div id="tricky-log" style="margin-top:10px; font-family:var(--mono); font-size:12px; color:var(--muted); max-height:150px; overflow-y:auto;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Two real generators. The stepper calls them for honest {value, done}.
+  function* countdown() {
+    yield 3;
+    yield 2;
+    yield 1;
+    return "liftoff";
+  }
+  function* fibonacci() {
+    let a = 0, b = 1;
+    while (true) {
+      yield a;
+      var t = a; a = b; b = t + b;
+    }
+  }
+
+  // Source shown line by line. lineForStep[k] = which line index is highlighted
+  // AFTER the k-th next() call (1-based k), i.e. where the generator is now paused.
+  var MODES = {
+    counter: {
+      label: "countdown",
+      lines: [
+        "function* countdown() {",
+        "  yield 3;",
+        "  yield 2;",
+        "  yield 1;",
+        "  return \"liftoff\";",
+        "}"
+      ],
+      // call 1 pauses at "yield 3" (line 1), call 2 at line 2, call 3 at line 3,
+      // call 4 runs the return (line 4) and finishes, call 5+ stays at line 5 area.
+      lineForStep: [1, 2, 3, 4, 5],
+      gen: countdown
+    },
+    fib: {
+      label: "fibonacci",
+      lines: [
+        "function* fibonacci() {",
+        "  let a = 0, b = 1;",
+        "  while (true) {",
+        "    yield a;",
+        "    [a, b] = [b, a + b];",
+        "  }",
+        "}"
+      ],
+      // Every next() parks at the single yield line (index 3).
+      lineForStep: null,
+      yieldLine: 3,
+      gen: fibonacci
+    }
+  };
+
+  var srcEl = document.getElementById("tricky-src");
+  var resultEl = document.getElementById("tricky-result");
+  var logEl = document.getElementById("tricky-log");
+  var countEl = document.getElementById("tricky-count");
+  var nextBtn = document.getElementById("tricky-next");
+  var resetBtn = document.getElementById("tricky-reset");
+  var tabCounter = document.getElementById("tricky-tab-counter");
+  var tabFib = document.getElementById("tricky-tab-fib");
+
+  var currentMode = "counter";
+  var iterator = null;
+  var calls = 0;
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderSource(highlightLine) {
+    var mode = MODES[currentMode];
+    srcEl.innerHTML = mode.lines.map(function (ln, i) {
+      var hot = i === highlightLine;
+      var bg = hot ? "background:var(--accent-tint); border-left:3px solid var(--accent);"
+                   : "border-left:3px solid transparent;";
+      var color = hot ? "color:var(--code-text);" : "color:var(--code-dim);";
+      return '<span style="display:block; padding:0 8px; ' + bg + color + '">' +
+             escapeHtml(ln) + "</span>";
+    }).join("");
+  }
+
+  function highlightForCalls(n) {
+    var mode = MODES[currentMode];
+    if (n === 0) return -1;
+    if (mode.lineForStep) {
+      var idx = Math.min(n, mode.lineForStep.length) - 1;
+      return mode.lineForStep[idx];
+    }
+    return mode.yieldLine; // fibonacci: always the yield line
+  }
+
+  function fmt(v) {
+    if (typeof v === "string") return '"' + v + '"';
+    return String(v);
+  }
+
+  function reset() {
+    var mode = MODES[currentMode];
+    iterator = mode.gen();
+    calls = 0;
+    logEl.innerHTML = "";
+    countEl.textContent = "calls: 0";
+    resultEl.innerHTML = "Press <strong>next()</strong> to pull the first value.";
+    renderSource(-1);
+  }
+
+  function step() {
+    var r = iterator.next();
+    calls += 1;
+    countEl.textContent = "calls: " + calls;
+    renderSource(highlightForCalls(calls));
+
+    var doneColor = r.done ? "var(--bad)" : "var(--good)";
+    resultEl.innerHTML =
+      '<div>call #' + calls + ' &rarr; <code>.next()</code></div>' +
+      '<div style="margin-top:6px;">{ value: <span style="color:var(--accent);">' +
+      fmt(r.value) + '</span>, done: <span style="color:' + doneColor + ';">' +
+      r.done + '</span> }</div>';
+
+    var line = document.createElement("div");
+    line.textContent = "#" + calls + "  { value: " + fmt(r.value) + ", done: " + r.done + " }";
+    line.style.padding = "2px 0";
+    if (r.done) line.style.color = "var(--bad)";
+    logEl.insertBefore(line, logEl.firstChild);
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    tabCounter.className = mode === "counter" ? "primary" : "";
+    tabFib.className = mode === "fib" ? "primary" : "";
+    reset();
+  }
+
+  nextBtn.addEventListener("click", step);
+  resetBtn.addEventListener("click", reset);
+  tabCounter.addEventListener("click", function () { switchMode("counter"); });
+  tabFib.addEventListener("click", function () { switchMode("fib"); });
+
+  switchMode("counter");
+})();
+</script>
+</body>
+</html>

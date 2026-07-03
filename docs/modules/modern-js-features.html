@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modern JS Features · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">Modern JS Features</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / Modern JS Features</div>
+        <h1>Modern JS Features</h1>
+        <p class="page-lede">Eight small but powerful additions from ES2020 and ES2021: safe deep property access, smarter defaults, readable numbers, easier array and string helpers, and the three logical assignment operators. Each one removes a piece of boilerplate you used to write by hand.</p>
+        <div class="chips"><span class="chip">optional chaining</span><span class="chip">nullish coalescing</span><span class="chip">ES2020</span><span class="chip">ES2021</span><span class="chip">logical assignment</span><span class="chip">replaceAll</span></div>
+      </header>
+
+      <!-- ============================================================ -->
+      <!-- 1. OPTIONAL CHAINING                                          -->
+      <!-- ============================================================ -->
+      <section class="topic" id="optional-chaining" data-tags="optional chaining,?.,deep property access,TypeError,undefined,short circuit,safe navigation">
+        <h2>Optional Chaining (?.)</h2>
+        <p class="lede">The <code>?.</code> operator lets you read a deeply nested property without crashing when something along the path is missing.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Data from an API (a server you request data from) is often inconsistent. Sometimes a user object has an <code>address</code>, sometimes it does not. If you read a property on <code>undefined</code> or <code>null</code>, JavaScript throws a <strong>TypeError</strong> (a runtime error that stops your script).</p>
+
+        <div class="code-block" data-label="the-crash.js">
+<pre><code>const user = {
+  email: "raj.norris@example.com",
+  age: 42
+  // no "name" property, no "address" property
+};
+
+const city = user.address.city;
+// user.address is undefined, so reading .city on it explodes</code></pre>
+        </div>
+        <div class="output-block">TypeError: Cannot read properties of undefined (reading 'city')</div>
+
+        <h3>Before and after</h3>
+        <p>Before ES2020, the common guard was a chain of <code>&amp;&amp;</code> checks. Each link tests that the previous value exists before touching the next one. It works, but it repeats every property name and gets long fast.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Manual guard chain">
+            <div class="code-block"><pre><code>const city =
+  user &amp;&amp;
+  user.address &amp;&amp;
+  user.address.city;
+
+const long =
+  user &amp;&amp;
+  user.address &amp;&amp;
+  user.address.coordinates &amp;&amp;
+  user.address.coordinates.long;</code></pre></div>
+            <p>Correct but noisy. Every extra level repeats the whole path again.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Optional chaining">
+            <div class="code-block"><pre><code>const city = user?.address?.city;
+
+const long =
+  user?.address?.coordinates?.long;</code></pre></div>
+            <p>Same safety in one readable line. A missing link makes the whole expression evaluate to <code>undefined</code> instead of throwing.</p>
+          </div>
+        </div>
+
+        <h3>How it works, step by step</h3>
+        <p>Take <code>user?.address?.city</code> and read it left to right:</p>
+        <p>1. JavaScript evaluates <code>user</code>. If it is <code>null</code> or <code>undefined</code>, the whole expression <strong>short-circuits</strong> (stops immediately) and produces <code>undefined</code>. Nothing after that point runs.<br>
+        2. Otherwise it reads <code>user.address</code>. Same check again: nullish means stop with <code>undefined</code>.<br>
+        3. Otherwise it reads <code>.city</code> normally and that value is the result.</p>
+
+        <p>Important: <code>?.</code> only checks for <code>null</code> and <code>undefined</code>. It does not care about other falsy values like <code>0</code> or <code>""</code> (you will meet "falsy" formally in the next topic).</p>
+
+        <h3>Three forms of the operator</h3>
+        <div class="code-block" data-label="three-forms.js">
+<pre><code>user?.address          // property access
+user?.["home-address"] // bracket access (keys with dashes, dynamic keys)
+user.greet?.()         // method call: only calls greet if it exists
+
+// if greet is missing, greet?.() does nothing and returns undefined
+user.greet?.();
+console.log("still alive");</code></pre>
+        </div>
+        <div class="output-block">still alive</div>
+        <p>The method form <code>greet?.()</code> is very useful for optional callbacks: "call this function only if the caller provided one."</p>
+
+        <div class="callout warn" data-title="Edge case: the check only guards its own link">
+          <p><code>user?.address.city</code> (note: no <code>?.</code> after <code>address</code>) is safe when <code>user</code> is nullish, because the short-circuit skips the whole rest of the chain. But if <code>user</code> exists and <code>address</code> is missing, the plain <code>.city</code> access still throws. Put <code>?.</code> after every link that might be absent.</p>
+        </div>
+
+        <div class="callout tip" data-title="Do not overuse it">
+          <p>Only use <code>?.</code> where a missing value is a normal, expected situation. If a property must always exist, let the code throw: a loud TypeError points straight at the bug, while a silent <code>undefined</code> hides it. Also note you cannot assign through it: <code>user?.name = "x"</code> is a SyntaxError.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: safe deep access">
+<pre class="playground-src">const user = {
+  email: "raj.norris@example.com",
+  age: 42
+  // no name, no address, no greet
+};
+
+// old guard style
+console.log(user &amp;&amp; user.address &amp;&amp; user.address.city);
+
+// optional chaining
+console.log(user?.address?.city);
+console.log(user?.name?.first);
+
+// optional method call: greet does not exist, nothing runs
+user.greet?.();
+console.log("no crash!");</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: <code>user</code> is <code>null</code>. What does <code>user?.address.city</code> return, even though there is no <code>?.</code> after <code>address</code>?</summary>
+          <div class="reveal-body"><p>It returns <code>undefined</code> and does not crash. When the left side of <code>?.</code> is nullish, the <em>entire rest of the chain</em> is skipped, including the plain <code>.city</code> part. The danger is the other case: if <code>user</code> is an object but <code>user.address</code> is <code>undefined</code>, then <code>.city</code> runs normally and throws a TypeError.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 2. NULLISH COALESCING                                         -->
+      <!-- ============================================================ -->
+      <section class="topic" id="nullish-coalescing" data-tags="nullish coalescing,??,default values,falsy,truthy,or operator,||">
+        <h2>Nullish Coalescing (??)</h2>
+        <p class="lede">The <code>??</code> operator supplies a default value only when the left side is <code>null</code> or <code>undefined</code>, so real values like <code>0</code> and <code>""</code> survive.</p>
+
+        <h3>Two words you need first</h3>
+        <p><strong>Falsy</strong> means a value that behaves like <code>false</code> inside a condition. JavaScript has exactly six falsy values: <code>false</code>, <code>0</code>, <code>""</code> (empty string), <code>null</code>, <code>undefined</code>, and <code>NaN</code> (Not a Number, the result of a failed math operation). Everything else is <strong>truthy</strong>.</p>
+        <p><strong>Nullish</strong> is a much smaller club: only <code>null</code> and <code>undefined</code>. So every nullish value is falsy, but most falsy values are not nullish.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Value</th><th>Boolean(value)</th><th>Falsy?</th><th>Nullish?</th></tr></thead>
+            <tbody>
+              <tr><td><code>null</code></td><td>false</td><td>yes</td><td><strong>yes</strong></td></tr>
+              <tr><td><code>undefined</code></td><td>false</td><td>yes</td><td><strong>yes</strong></td></tr>
+              <tr><td><code>0</code></td><td>false</td><td>yes</td><td>no</td></tr>
+              <tr><td><code>""</code></td><td>false</td><td>yes</td><td>no</td></tr>
+              <tr><td><code>false</code></td><td>false</td><td>yes</td><td>no</td></tr>
+              <tr><td><code>NaN</code></td><td>false</td><td>yes</td><td>no</td></tr>
+              <tr><td><code>"hello"</code></td><td>true</td><td>no</td><td>no</td></tr>
+              <tr><td><code>42</code></td><td>true</td><td>no</td><td>no</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Why || breaks as a default operator</h3>
+        <p>For years developers wrote defaults with <code>||</code> (logical OR): <code>x || fallback</code> returns the fallback whenever <code>x</code> is falsy. The problem: <code>0</code>, <code>""</code>, and <code>false</code> are often <em>legitimate data</em>, and <code>||</code> throws them away.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ || wipes out real values">
+            <div class="code-block"><pre><code>const user = { age: 0 }; // a baby!
+
+const age = user.age || "unknown";
+console.log(age); // "unknown"  ← wrong,
+                  // 0 was real data</code></pre></div>
+            <p><code>0</code> is falsy, so <code>||</code> treats it like a missing value and replaces it.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ ?? keeps real values">
+            <div class="code-block"><pre><code>const user = { age: 0 };
+
+const age = user.age ?? "unknown";
+console.log(age); // 0  ← correct
+
+// only null / undefined trigger it:
+console.log(null ?? "unknown");
+// "unknown"</code></pre></div>
+            <p><code>??</code> asks a narrower question: "is this value actually absent?" <code>0</code> is present, so it stays.</p>
+          </div>
+        </div>
+
+        <div class="code-block" data-label="side-by-side.js">
+<pre><code>console.log(false || "anonymous"); // "anonymous" (false is falsy)
+console.log(false ?? "anonymous"); // false       (false is NOT nullish)
+
+console.log(0 ?? 3);   // 0
+console.log("" ?? 3);  // ""
+console.log(NaN ?? 3); // NaN
+console.log(null ?? 3);      // 3
+console.log(undefined ?? 3); // 3</code></pre>
+        </div>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="mjf-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+            <!-- Q1 -->
+            <rect x="215" y="18" width="250" height="46" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="340" y="46" text-anchor="middle" fill="var(--text)" font-size="14" font-family="inherit">Is x null or undefined?</text>
+            <!-- yes to right leaf -->
+            <line x1="465" y1="41" x2="512" y2="41" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#mjf-arrow)"/>
+            <text x="488" y="32" text-anchor="middle" fill="var(--muted)" font-size="12" font-family="inherit">yes</text>
+            <rect x="516" y="14" width="170" height="60" rx="10" fill="var(--surface)" stroke="var(--good)"/>
+            <text x="601" y="39" text-anchor="middle" fill="var(--text)" font-size="13" font-family="inherit">x || y  →  y</text>
+            <text x="601" y="59" text-anchor="middle" fill="var(--text)" font-size="13" font-family="inherit">x ?? y  →  y   (agree)</text>
+            <!-- no down to Q2 -->
+            <line x1="340" y1="64" x2="340" y2="112" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#mjf-arrow)"/>
+            <text x="352" y="94" fill="var(--muted)" font-size="12" font-family="inherit">no</text>
+            <!-- Q2 -->
+            <rect x="215" y="116" width="250" height="46" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="340" y="144" text-anchor="middle" fill="var(--text)" font-size="14" font-family="inherit">Is x falsy? (0, "", false, NaN)</text>
+            <!-- yes to right leaf: disagreement -->
+            <line x1="465" y1="139" x2="512" y2="139" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#mjf-arrow)"/>
+            <text x="488" y="130" text-anchor="middle" fill="var(--muted)" font-size="12" font-family="inherit">yes</text>
+            <rect x="516" y="106" width="170" height="76" rx="10" fill="var(--surface)" stroke="var(--warn)" stroke-width="2"/>
+            <text x="601" y="130" text-anchor="middle" fill="var(--text)" font-size="13" font-family="inherit">x || y  →  y</text>
+            <text x="601" y="150" text-anchor="middle" fill="var(--text)" font-size="13" font-family="inherit">x ?? y  →  x</text>
+            <text x="601" y="171" text-anchor="middle" fill="var(--warn)" font-size="12.5" font-weight="bold" font-family="inherit">they disagree!</text>
+            <!-- no down to leaf -->
+            <line x1="340" y1="162" x2="340" y2="212" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#mjf-arrow)"/>
+            <text x="352" y="192" fill="var(--muted)" font-size="12" font-family="inherit">no</text>
+            <rect x="215" y="216" width="250" height="60" rx="10" fill="var(--surface)" stroke="var(--good)"/>
+            <text x="340" y="241" text-anchor="middle" fill="var(--text)" font-size="13" font-family="inherit">x is truthy</text>
+            <text x="340" y="261" text-anchor="middle" fill="var(--text)" font-size="13" font-family="inherit">both keep x   (agree)</text>
+          </svg>
+          <div class="diagram-caption"><code>||</code> and <code>??</code> only disagree in one zone: values that are falsy but not nullish.</div>
+        </div>
+
+        <h3>Pairing ?? with ?.</h3>
+        <p>The two operators are natural partners: <code>?.</code> turns a missing path into <code>undefined</code>, and <code>??</code> turns that <code>undefined</code> into a default.</p>
+        <div class="code-block" data-label="partners.js">
+<pre><code>const displayName = user?.name?.first ?? "Anonymous";
+const age = user?.age ?? "IDK THE AGE"; // age 0 still shows as 0</code></pre>
+        </div>
+
+        <div class="callout warn" data-title="You cannot mix ?? with || or &amp;&amp; directly">
+          <p><code>a || b ?? c</code> is a <strong>SyntaxError</strong>. The language designers made mixing them illegal because the intended precedence is unclear to human readers. Add parentheses to state your intent: <code>(a || b) ?? c</code> works fine.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: || vs ??">
+<pre class="playground-src">const settings = { volume: 0, nickname: "", theme: null };
+
+console.log(settings.volume || 50);   // 0 is falsy → || wipes it
+console.log(settings.volume ?? 50);   // 0 is not nullish → ?? keeps it
+
+console.log(settings.nickname || "Guest");
+console.log(settings.nickname ?? "Guest");
+
+console.log(settings.theme || "dark");
+console.log(settings.theme ?? "dark"); // null IS nullish → default fires</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what does <code>console.log(0 ?? "" ?? "fallback")</code> print?</summary>
+          <div class="reveal-body"><p>It prints <code>0</code>. The first <code>??</code> looks at <code>0</code>: it is not <code>null</code> and not <code>undefined</code>, so <code>0</code> is the answer immediately and the rest of the chain is never evaluated. <code>??</code> only moves right past values that are truly absent.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 3. NUMERIC SEPARATORS                                         -->
+      <!-- ============================================================ -->
+      <section class="topic" id="numeric-separators" data-tags="numeric separators,underscore,1_000_000,readable numbers,literals,toLocaleString">
+        <h2>Numeric Separators (1_000_000)</h2>
+        <p class="lede">You may place underscores inside number literals to group digits for human eyes; the underscores vanish when the code is parsed.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Quick: is <code>10000000</code> ten million or one hundred million? Long digit runs are hard to read and easy to mistype. A <strong>numeric separator</strong> is an underscore (<code>_</code>) written between digits of a <strong>literal</strong> (a number typed directly in your source code). It changes nothing about the value; it only helps the reader.</p>
+
+        <div class="code-block" data-label="separators.js">
+<pre><code>let million = 1_000_000;
+console.log(million); // 1000000  ← underscores are gone
+
+let pi = 3.14159_26535_89793;
+console.log(pi); // 3.141592653589793
+
+let hex = 0xdead_beef;              // hexadecimal (base 16)
+console.log(hex); // 3735928559
+
+let binary = 0b1010_0101_1010_0101; // binary (base 2), grouped in nibbles
+console.log(binary); // 42405
+
+let budget = 25_000_000; // instantly readable as 25 million</code></pre>
+        </div>
+        <div class="output-block">1000000
+3.141592653589793
+3735928559
+42405</div>
+
+        <div class="callout info" data-title="Placement rules">
+          <p>Underscores must sit <em>between</em> two digits. All of these are SyntaxErrors: <code>_1000</code> (at the start), <code>1000_</code> (at the end), <code>1__000</code> (doubled), <code>1_.5</code> and <code>1._5</code> (touching the decimal point).</p>
+        </div>
+
+        <div class="callout danger" data-title="Gotcha: separators do NOT work in strings">
+          <p>The underscore is a source-code feature only. Parsing a string that contains one fails in two different ways: <code>parseInt("1_000")</code> returns <code>1</code> (it stops reading at the underscore), and <code>Number("1_000")</code> returns <code>NaN</code>. Never store numbers with underscores in JSON, form input, or databases.</p>
+        </div>
+
+        <h3>Formatting dynamic values for display</h3>
+        <p>Separators help only where you literally type the number. For a value that arrives at runtime (a price from an API, a count from a database), use <code>toLocaleString()</code>, which formats a number as text using grouping rules for a given locale (a language and region code such as <code>"en-US"</code>).</p>
+
+        <div class="code-block" data-label="format-dynamic.js">
+<pre><code>function formatNumber(n) {
+  return n.toLocaleString("en-US", { useGrouping: true });
+}
+
+console.log(formatNumber(123456789)); // "123,456,789"
+console.log(formatNumber(1234));      // "1,234"
+console.log(formatNumber(123));       // "123"</code></pre>
+        </div>
+        <div class="output-block">123,456,789
+1,234
+123</div>
+        <p>Remember the direction of each tool: <code>1_000_000</code> is for the person <em>reading your code</em>; <code>toLocaleString</code> is for the person <em>using your app</em>.</p>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 4. ARRAY.PROTOTYPE.AT()                                       -->
+      <!-- ============================================================ -->
+      <section class="topic" id="array-at" data-tags="array at,at(-1),negative index,last element,slice,length minus one">
+        <h2>Array.prototype.at()</h2>
+        <p class="lede">The <code>.at()</code> method reads an array element by index and, unlike brackets, accepts negative indexes that count from the end.</p>
+
+        <h3>The problem it solves</h3>
+        <p>Getting the <em>last</em> element of an array has always been clumsy. <code>arr[-1]</code> does not work in JavaScript, so people reached for workarounds:</p>
+
+        <div class="code-block" data-label="old-ways.js">
+<pre><code>const colors = ["red", "orange", "yellow", "green"];
+
+const last1 = colors[colors.length - 1]; // classic, but repeats the array name
+const last2 = colors.slice(-1)[0];       // builds a throwaway one-item array
+const last3 = colors.at(-1);             // ES2022: clear and direct
+
+console.log(last1, last2, last3);</code></pre>
+        </div>
+        <div class="output-block">green green green</div>
+
+        <h3>How it works</h3>
+        <p>For zero or positive indexes, <code>colors.at(1)</code> is identical to <code>colors[1]</code>. For a negative index <code>-n</code>, it reads position <code>length - n</code>: so <code>at(-1)</code> is the last element, <code>at(-2)</code> the second to last, and so on. An index outside the array returns <code>undefined</code> instead of throwing.</p>
+
+        <div class="code-block" data-label="array-at.js">
+<pre><code>const colors = ["red", "orange", "yellow", "green"];
+
+console.log(colors.at(1));   // "orange"  (same as colors[1])
+console.log(colors.at(-1));  // "green"   (last element)
+console.log(colors.at(-2));  // "yellow"
+console.log(colors.at(9));   // undefined (out of range, no error)
+console.log([].at(-1));      // undefined (empty array is safe too)</code></pre>
+        </div>
+
+        <div class="callout info" data-title="Why colors[-1] returns undefined instead of the last item">
+          <p>Bracket access is not really "indexing": it is a <strong>property lookup</strong>. <code>colors[-1]</code> asks the object for a property literally named <code>"-1"</code>. Arrays never create such a property, so you get <code>undefined</code>. <code>.at()</code> is a method, so it is free to interpret the negative number as "count from the end".</p>
+        </div>
+
+        <div class="callout tip" data-title="at() vs slice(-1)[0]">
+          <p><code>slice(-1)[0]</code> allocates a brand new one-element array just to immediately unwrap it. <code>at(-1)</code> reads the value directly with no extra allocation, and it says what it means. Also note that <code>.at()</code> exists on strings too: <code>"hello".at(-1)</code> is <code>"o"</code>. Fractional indexes are truncated toward zero: <code>colors.at(1.7)</code> behaves like <code>colors.at(1)</code>.</p>
+        </div>
+
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 5. STRING.REPLACEALL()                                        -->
+      <!-- ============================================================ -->
+      <section class="topic" id="string-replaceall" data-tags="replaceAll,replace,regex,global flag,gi,string methods,immutable strings">
+        <h2>String.prototype.replaceAll()</h2>
+        <p class="lede">The <code>replaceAll()</code> method replaces every occurrence of a substring, ending the old ritual of writing a regex just to say "all of them".</p>
+
+        <h3>The problem it solves</h3>
+        <p><code>replace()</code> with a plain string pattern only touches the <em>first</em> match and silently leaves the rest. The historic workaround was a <strong>regular expression</strong> (a pattern language for matching text, written between slashes) with the <code>g</code> flag, where <code>g</code> means "global: find every match, not just the first".</p>
+
+        <div class="code-block" data-label="replace-vs-replaceall.js">
+<pre><code>const str = "What a great cAt. cat. CAT. cat.";
+
+// replace with a string: first match only
+console.log(str.replace("cat", "dog"));
+
+// old workaround: regex with the g (global) flag
+console.log(str.replace(/cat/g, "dog"));
+
+// ES2021: say what you mean
+console.log(str.replaceAll("cat", "dog"));</code></pre>
+        </div>
+        <div class="output-block">What a great cAt. dog. CAT. cat.
+What a great cAt. dog. CAT. dog.
+What a great cAt. dog. CAT. dog.</div>
+
+        <h3>Exact matches only, unless you bring a regex</h3>
+        <p>Notice that <code>cAt</code> and <code>CAT</code> survived: string patterns are <strong>case-sensitive</strong> (uppercase and lowercase are different characters). To ignore case, pass a regex with the <code>i</code> flag ("insensitive") together with <code>g</code>:</p>
+
+        <div class="code-block" data-label="case-insensitive.js">
+<pre><code>const str = "What a great cAt. cat. CAT. cat.";
+
+console.log(str.replaceAll(/cat/gi, "dog"));
+// same thing, built from a variable:
+console.log(str.replaceAll(new RegExp("cat", "gi"), "dog"));</code></pre>
+        </div>
+        <div class="output-block">What a great dog. dog. dog. dog.
+What a great dog. dog. dog. dog.</div>
+
+        <div class="callout danger" data-title="Regex without g throws">
+          <p><code>str.replaceAll(/cat/, "dog")</code> throws <code>TypeError: String.prototype.replaceAll called with a non-global RegExp argument</code>. A non-global regex would contradict the method's name, so the language refuses it outright. <code>replace()</code> accepts both forms, which is exactly how the "only the first one changed" bug slips in.</p>
+        </div>
+
+        <div class="callout warn" data-title="Strings are immutable">
+          <p>Neither method edits the original string. Strings in JavaScript are <strong>immutable</strong> (they can never change after creation), so both <code>replace</code> and <code>replaceAll</code> return a <em>new</em> string. Writing <code>str.replaceAll("cat", "dog");</code> on its own line does nothing visible: you must keep the result, for example <code>const fixed = str.replaceAll("cat", "dog");</code>.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: replace vs replaceAll">
+<pre class="playground-src">const str = "What a great cAt. cat. CAT. cat.";
+
+console.log(str.replace("cat", "dog"));      // first match only
+console.log(str.replaceAll("cat", "dog"));   // all exact matches
+console.log(str.replaceAll(/cat/gi, "dog")); // all, any casing
+
+// a regex without the g flag is rejected:
+try {
+  str.replaceAll(/cat/, "dog");
+} catch (err) {
+  console.error(err.message);
+}
+
+// the original never changed:
+console.log(str);</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: why did <code>str.replace("dog", "cat")</code> in the course notes change nothing at all?</summary>
+          <div class="reveal-body"><p>Two reasons. First, the arguments are backwards: the first argument is the text to <em>find</em>, the second is the text to insert, so this searches for <code>"dog"</code>, which does not exist in the string. Second, even a correct call would be useless on its own line, because strings are immutable and the returned new string was never stored.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 6. LOGICAL OR ASSIGNMENT ||=                                  -->
+      <!-- ============================================================ -->
+      <section class="topic" id="logical-or-assignment" data-tags="logical or assignment,||=,falsy,default assignment,short circuit assignment">
+        <h2>Logical OR Assignment (||=)</h2>
+        <p class="lede">The <code>||=</code> operator writes a new value into a variable only when its current value is falsy.</p>
+
+        <h3>What it does</h3>
+        <p><code>x ||= y</code> means: look at <code>x</code>; if it is falsy (any of <code>false</code>, <code>0</code>, <code>""</code>, <code>null</code>, <code>undefined</code>, <code>NaN</code>), assign <code>y</code> to it; if it is truthy, leave it completely alone.</p>
+
+        <div class="code-block" data-label="or-assignment.js">
+<pre><code>const todo = { priority: "", task: "Finish studying course" };
+
+// "Is priority falsy? If so, set it to MEDIUM."
+todo.priority ||= "MEDIUM";
+console.log(todo.priority); // "MEDIUM"  ("" is falsy, so it was replaced)
+
+const todo2 = { priority: "High", task: "Ship feature" };
+todo2.priority ||= "MEDIUM";
+console.log(todo2.priority); // "High"   (truthy, untouched)</code></pre>
+        </div>
+        <div class="output-block">MEDIUM
+High</div>
+
+        <h3>The exact expansion (a subtle but real detail)</h3>
+        <p><code>x ||= y</code> expands to <code>x || (x = y)</code>, <em>not</em> to <code>x = x || y</code>. The difference: when <code>x</code> is truthy, the short-circuit means <strong>no assignment happens at all</strong>. With the naive <code>x = x || y</code> form, <code>x</code> is written back even when nothing changed. That extra write matters when the target is a property with a <strong>setter</strong> (a function that runs on every assignment) or lives on a frozen object.</p>
+
+        <div class="callout warn" data-title="Same trap as ||">
+          <p>Because <code>||=</code> tests for <em>falsy</em>, it happily overwrites <code>0</code>, <code>""</code>, and <code>false</code>. If those are valid values in your data (a volume of 0, an empty note), you want <code>??=</code> instead. That operator is covered two topics below.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 7. LOGICAL AND ASSIGNMENT &&=                                 -->
+      <!-- ============================================================ -->
+      <section class="topic" id="logical-and-assignment" data-tags="logical and assignment,&amp;&amp;=,truthy,update existing value,conditional update">
+        <h2>Logical AND Assignment (&amp;&amp;=)</h2>
+        <p class="lede">The <code>&amp;&amp;=</code> operator is the mirror image of <code>||=</code>: it writes a new value only when the current value is truthy.</p>
+
+        <h3>What it does</h3>
+        <p><code>x &amp;&amp;= y</code> means: "if <code>x</code> already holds something real, update it to <code>y</code>; if <code>x</code> is empty-ish, do nothing." It expands to <code>x &amp;&amp; (x = y)</code>. Think of it as <em>update only if present</em>.</p>
+
+        <div class="code-block" data-label="and-assignment.js">
+<pre><code>let num = 10;
+num &amp;&amp;= 50;       // 10 is truthy → assign
+console.log(num); // 50
+
+num = null;
+num &amp;&amp;= 50;       // null is falsy → skip the assignment
+console.log(num); // null</code></pre>
+        </div>
+        <div class="output-block">50
+null</div>
+
+        <h3>The real-world pattern: modify a user only if logged in</h3>
+        <p>The classic use is replacing an <code>if</code> block that guards an update:</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Verbose if-guard">
+            <div class="code-block"><pre><code>if (loggedInUser) {
+  loggedInUser = {
+    ...loggedInUser,
+    colorPreference: "purple"
+  };
+}</code></pre></div>
+            <p>Three lines of ceremony around one idea: "only update if there is a user".</p>
+          </div>
+          <div class="compare-item good" data-title="✓ &amp;&amp;= one-liner">
+            <div class="code-block"><pre><code>loggedInUser &amp;&amp;= {
+  ...loggedInUser,
+  colorPreference: "purple"
+};</code></pre></div>
+            <p>If <code>loggedInUser</code> is <code>null</code>, nothing happens. If it exists, it is replaced with an updated copy (the <code>...</code> spread copies its properties into a new object).</p>
+          </div>
+        </div>
+
+        <div class="callout info" data-title="When would I actually reach for this?">
+          <p><code>&amp;&amp;=</code> is the least used of the three logical assignments. It shines when a variable is either "a useful object" or "nothing", and you want to transform the useful case without an <code>if</code>: trimming a maybe-string (<code>name &amp;&amp;= name.trim()</code>), or normalising an optional value. If you find the one-liner harder to read than the <code>if</code>, the <code>if</code> is fine too.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- 8. NULLISH COALESCING ASSIGNMENT ??=                          -->
+      <!-- ============================================================ -->
+      <section class="topic" id="nullish-assignment" data-tags="nullish coalescing assignment,??=,defaults,options object,null,undefined,summary table">
+        <h2>Nullish Coalescing Assignment (??=)</h2>
+        <p class="lede">The <code>??=</code> operator assigns a default only when the variable is <code>null</code> or <code>undefined</code>, making it the safest way to fill in missing options.</p>
+
+        <h3>What it does</h3>
+        <p><code>x ??= y</code> expands to <code>x ?? (x = y)</code>: assign <code>y</code> only when <code>x</code> is nullish. It ignores truthiness completely, so <code>0</code>, <code>""</code>, <code>false</code>, and <code>NaN</code> are all treated as real values and kept.</p>
+
+        <div class="code-block" data-label="nullish-assignment.js">
+<pre><code>let score;          // undefined
+score ??= 0;        // undefined is nullish → assign
+console.log(score); // 0
+
+score = 10;
+score ??= 0;        // 10 is not nullish → keep it
+console.log(score); // 10</code></pre>
+        </div>
+        <div class="output-block">0
+10</div>
+
+        <h3>The killer use case: default options</h3>
+        <p>A function that accepts an options object needs to fill in defaults for anything the caller left out, without destroying deliberate values like <code>timeout: 0</code> ("do not wait at all") or <code>retries: 0</code> ("never retry").</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ ||= destroys intentional zeros">
+            <div class="code-block"><pre><code>function setupWithOR(options = {}) {
+  options.timeout ||= 3000;
+  options.retries ||= 5;
+  console.log(options);
+}
+
+setupWithOR({ timeout: 0, retries: 0 });
+// { timeout: 3000, retries: 5 }
+// the caller's explicit zeros
+// were silently thrown away</code></pre></div>
+            <p><code>0</code> is falsy, so <code>||=</code> cannot tell "the caller chose 0" apart from "the caller said nothing".</p>
+          </div>
+          <div class="compare-item good" data-title="✓ ??= only fills real gaps">
+            <div class="code-block"><pre><code>function setup(options = {}) {
+  options.timeout ??= 3000;
+  options.retries ??= 5;
+  console.log(options);
+}
+
+setup();
+// { timeout: 3000, retries: 5 }
+setup({ timeout: 100 });
+// { timeout: 100, retries: 5 }
+setup({ timeout: 0, retries: 0 });
+// { timeout: 0, retries: 0 }</code></pre></div>
+            <p>Missing properties read as <code>undefined</code>, which is nullish, so defaults fire only for genuinely absent options.</p>
+          </div>
+        </div>
+
+        <h3>Summary: which assignment fires when</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Operator</th><th>Expands to</th><th>Assigns when <code>x</code> is…</th><th>Keeps <code>x</code> when it is…</th><th>Typical job</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>x ||= y</code></td>
+                <td><code>x || (x = y)</code></td>
+                <td>falsy (<code>null</code>, <code>undefined</code>, <code>0</code>, <code>""</code>, <code>false</code>, <code>NaN</code>)</td>
+                <td>truthy</td>
+                <td>fill in anything "empty-ish"</td>
+              </tr>
+              <tr>
+                <td><code>x &amp;&amp;= y</code></td>
+                <td><code>x &amp;&amp; (x = y)</code></td>
+                <td>truthy</td>
+                <td>falsy</td>
+                <td>update a value only if one exists</td>
+              </tr>
+              <tr>
+                <td><code>x ??= y</code></td>
+                <td><code>x ?? (x = y)</code></td>
+                <td><code>null</code> or <code>undefined</code> only</td>
+                <td>anything else, including <code>0</code>, <code>""</code>, <code>false</code></td>
+                <td>safe defaults that respect real data</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>All three share the short-circuit property from <a href="#logical-or-assignment">the ||= topic</a>: when the condition does not hold, no assignment happens at all.</p>
+
+        <h3>Explore it yourself</h3>
+        <p>The whole module comes down to one distinction: <em>falsy</em> versus <em>nullish</em>. Pick a value for <code>x</code> below and watch how each operator reacts.</p>
+
+        <div class="widget" id="mjf-explorer">
+          <div class="widget-title">Falsy vs nullish explorer</div>
+          <p class="note">Pick a value for <code>x</code>. The defaults below all use the string <code>"default"</code>.</p>
+          <div id="mjf-chips" style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px;"></div>
+          <div class="table-wrap" style="margin:0 0 12px;">
+            <table>
+              <thead>
+                <tr><th>Expression</th><th>Result</th><th>What happened</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>Boolean(x)</code></td><td id="mjf-bool" style="font-family:var(--mono);"></td><td id="mjf-bool-note"></td></tr>
+                <tr><td><code>x || "default"</code></td><td id="mjf-or" style="font-family:var(--mono);"></td><td id="mjf-or-note"></td></tr>
+                <tr><td><code>x ?? "default"</code></td><td id="mjf-nc" style="font-family:var(--mono);"></td><td id="mjf-nc-note"></td></tr>
+                <tr><td><code>x ||= "default"</code> &nbsp;(x after)</td><td id="mjf-ora" style="font-family:var(--mono);"></td><td id="mjf-ora-note"></td></tr>
+                <tr><td><code>x ??= "default"</code> &nbsp;(x after)</td><td id="mjf-nca" style="font-family:var(--mono);"></td><td id="mjf-nca-note"></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p id="mjf-verdict" style="font-weight:600;margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);"></p>
+        </div>
+
+        <div class="playground" data-title="Try it: safe defaults with ??=">
+<pre class="playground-src">function setup(options = {}) {
+  options.timeout ??= 3000;
+  options.retries ??= 5;
+  console.log(options);
+}
+
+setup();
+setup({ timeout: 100 });
+setup({ timeout: 0, retries: 0 }); // zeros survive with ??=
+
+// Experiment: change both ??= to ||= above,
+// run again, and watch the zeros get wiped out.</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: <code>let count = 0; count ??= 10;</code> What is <code>count</code>, and what would it be with <code>||=</code>?</summary>
+          <div class="reveal-body"><p>With <code>??=</code>, <code>count</code> stays <code>0</code>: zero is falsy but it is not <code>null</code> or <code>undefined</code>, so no assignment happens. With <code>||=</code>, <code>count</code> becomes <code>10</code>, because <code>0</code> is falsy and <code>||=</code> assigns on any falsy value. This single difference is why <code>??=</code> is the right default-filler for numeric settings.</p></div>
+        </details>
+      </section>
+
+      <script>
+      (function () {
+        var VALUES = [
+          { label: "null",      value: null },
+          { label: "undefined", value: undefined },
+          { label: "0",         value: 0 },
+          { label: '""',        value: "" },
+          { label: "false",     value: false },
+          { label: "NaN",       value: NaN },
+          { label: '"hello"',   value: "hello" },
+          { label: "42",        value: 42 }
+        ];
+        var DEF = '"default"';
+        var chipsBox = document.getElementById("mjf-chips");
+        if (!chipsBox) return;
+        var buttons = [];
+
+        function setCell(id, text, color) {
+          var el = document.getElementById(id);
+          el.textContent = text;
+          el.style.color = color || "";
+          if (color) el.style.fontWeight = "600";
+        }
+
+        function render(item) {
+          var v = item.value;
+          var isNullish = (v === null || v === undefined);
+          var isFalsy = !v; // NaN, 0, "", false, null, undefined are all falsy
+          var good = "var(--good)";
+          var bad = "var(--bad)";
+
+          setCell("mjf-bool", String(Boolean(v)));
+          setCell("mjf-bool-note", isFalsy ? "x is falsy" : "x is truthy", isFalsy ? bad : good);
+
+          // x || "default"
+          setCell("mjf-or", isFalsy ? DEF : item.label, isFalsy ? bad : good);
+          setCell("mjf-or-note",
+            isFalsy ? "default fired: || reacts to any falsy value" : "kept x: || only replaces falsy values",
+            isFalsy ? bad : good);
+
+          // x ?? "default"
+          setCell("mjf-nc", isNullish ? DEF : item.label, isNullish ? bad : good);
+          setCell("mjf-nc-note",
+            isNullish ? "default fired: x is nullish (null / undefined)" : "kept x: x is not null or undefined",
+            isNullish ? bad : good);
+
+          // x ||= "default"  (value of x after)
+          setCell("mjf-ora", isFalsy ? DEF : item.label, isFalsy ? bad : good);
+          setCell("mjf-ora-note",
+            isFalsy ? "assigned: x was falsy" : "no assignment happened at all",
+            isFalsy ? bad : good);
+
+          // x ??= "default"  (value of x after)
+          setCell("mjf-nca", isNullish ? DEF : item.label, isNullish ? bad : good);
+          setCell("mjf-nca-note",
+            isNullish ? "assigned: x was nullish" : "no assignment happened at all",
+            isNullish ? bad : good);
+
+          var verdict = document.getElementById("mjf-verdict");
+          if (isNullish) {
+            verdict.textContent = item.label + " is falsy AND nullish, so || and ?? behave the same here: both replace it.";
+            verdict.style.borderColor = "var(--info)";
+          } else if (isFalsy) {
+            verdict.textContent = item.label + " is falsy but NOT nullish, so || replaces it and ?? keeps it. This is the zone where the two operators disagree.";
+            verdict.style.borderColor = "var(--warn)";
+          } else {
+            verdict.textContent = item.label + " is truthy, so every operator keeps it and no default fires.";
+            verdict.style.borderColor = "var(--good)";
+          }
+        }
+
+        function select(index) {
+          buttons.forEach(function (btn, i) {
+            var active = (i === index);
+            btn.setAttribute("aria-pressed", active ? "true" : "false");
+            btn.style.background = active ? "var(--accent)" : "";
+            btn.style.color = active ? "var(--accent-ink)" : "";
+            btn.style.borderColor = active ? "var(--accent)" : "";
+            btn.style.fontWeight = active ? "700" : "";
+          });
+          render(VALUES[index]);
+        }
+
+        VALUES.forEach(function (item, i) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = item.label;
+          btn.style.fontFamily = "var(--mono)";
+          btn.addEventListener("click", function () { select(i); });
+          chipsBox.appendChild(btn);
+          buttons.push(btn);
+        });
+
+        select(2); // start on 0, the most surprising value
+      })();
+      </script>
+    </main>
+  </div>
+</div>
+</body>
+</html>

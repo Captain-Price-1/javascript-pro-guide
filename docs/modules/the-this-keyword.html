@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The this Keyword · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">The this Keyword</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / The this Keyword</div>
+        <h1>The this Keyword</h1>
+        <p class="page-lede">How JavaScript decides what <code>this</code> points to, why methods lose their owner when you pass them around, and how <code>call</code>, <code>apply</code>, <code>bind</code>, and arrow functions put you back in control.</p>
+        <div class="chips"><span class="chip">this</span><span class="chip">left of the dot</span><span class="chip">call</span><span class="chip">apply</span><span class="chip">bind</span><span class="chip">arrow functions</span></div>
+      </header>
+
+      <!-- ================================================== -->
+      <section class="topic" id="what-is-this" data-tags="this,keyword,context,call time,dynamic,placeholder,method">
+        <h2>What this Is and When It Is Decided</h2>
+        <p class="lede"><code>this</code> is a placeholder whose value is decided at the moment a function is called, not when the function is written.</p>
+        <p>Most values in JavaScript are fixed when you write them. <code>this</code> is different. It is a special keyword that a function can use to mean "the thing I am currently working for". Which thing that is depends only on <strong>how the function is called</strong>. The same function can get a different <code>this</code> every time it runs.</p>
+        <p>Compare these two objects. A <em>method</em> is simply a function stored on an object. The first method never mentions <code>this</code>, so it always behaves the same. The second one depends on <code>this</code>, so its result depends on the call.</p>
+
+        <div class="code-block" data-label="introThis.js">
+<pre><code>// This method does NOT use `this`. It always works the same way.
+const person = {
+  name: "conan",
+  city: "Los Angeles",
+  sing: function () {
+    return "LA LA LA";
+  },
+};
+
+// This method RELIES on `this`. Its value is filled in
+// at the moment sing() is called.
+const person1 = {
+  name: "conan",
+  city: "Los Angeles",
+  sing: function () {
+    return `${this.name} sings LA LA LA`;
+  },
+};
+
+console.log(person1.sing());</code></pre>
+        </div>
+        <div class="output-block">conan sings LA LA LA</div>
+
+        <p>Here the call is <code>person1.sing()</code>. Because <code>person1</code> owns the call, JavaScript fills the placeholder with <code>person1</code>, and <code>this.name</code> becomes <code>person1.name</code>, which is <code>"conan"</code>. The next sections show what happens when nobody obvious owns the call.</p>
+
+        <div class="callout info" data-title="Two Key Takeaways">
+          <p>1. <code>this</code> is a reserved keyword whose value is determined only at the time the function executes.</p>
+          <p>2. If you do not call a function yourself (a timer, a button, or another library calls it for you), you must make sure JavaScript still knows what the <code>this</code> context should be. That is exactly what <code>bind</code> and arrow functions are for.</p>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="left-of-the-dot" data-tags="left of the dot,rule,window,global object,method call,plain call">
+        <h2>The Left of the Dot Rule</h2>
+        <p class="lede">In a normal call, <code>this</code> becomes whatever object stands to the left of the dot.</p>
+        <p>This is the general rule (not a hard law, the later sections show the exceptions): look at the call site, find the dot before the function name, and the object on the left of that dot is <code>this</code>.</p>
+
+        <div class="code-block" data-label="left_of_the_dot.js">
+<pre><code>function whatIsThis() {
+  console.log("The value of this is", this);
+}
+
+whatIsThis();
+// Plain call, no dot. In the browser this behaves like
+// window.whatIsThis(), so `this` is the window object.
+
+const obj = { whatIsThis: whatIsThis };
+
+obj.whatIsThis();
+// Now `obj` is left of the dot, so `this` is `obj`.</code></pre>
+        </div>
+
+        <p>A "plain call" means calling a function with nothing in front of it, like <code>whatIsThis()</code>. In non-strict code in a browser, a plain call secretly runs on the <em>global object</em> (the object that holds all global things, called <code>window</code> in browsers). That is why the rule still applies: the invisible left side of the dot is <code>window</code>.</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 240" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="this-arrowA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+            <!-- Row 1: dot call -->
+            <text x="115" y="34" text-anchor="middle" font-size="13" fill="var(--muted)">left of the dot</text>
+            <line x1="115" y1="40" x2="115" y2="54" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowA)"/>
+            <rect x="48" y="56" width="134" height="40" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="115" y="82" text-anchor="middle" font-size="19" fill="var(--accent)" style="font-family:var(--mono)">person1</text>
+            <text x="188" y="82" font-size="19" fill="var(--text)" style="font-family:var(--mono)">.sing()</text>
+            <line x1="290" y1="76" x2="350" y2="76" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowA)"/>
+            <text x="365" y="82" font-size="16" fill="var(--good)" style="font-family:var(--mono)">this = person1</text>
+            <!-- Row 2: plain call -->
+            <text x="115" y="140" text-anchor="middle" font-size="13" fill="var(--muted)">no owner on the left</text>
+            <rect x="48" y="150" width="134" height="40" rx="8" fill="none" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <text x="115" y="176" text-anchor="middle" font-size="15" fill="var(--muted)" style="font-family:var(--mono)">(nothing)</text>
+            <text x="188" y="176" font-size="19" fill="var(--text)" style="font-family:var(--mono)">sing()</text>
+            <line x1="290" y1="170" x2="350" y2="170" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowA)"/>
+            <text x="365" y="164" font-size="15" fill="var(--bad)" style="font-family:var(--mono)">this = window (non-strict)</text>
+            <text x="365" y="188" font-size="15" fill="var(--bad)" style="font-family:var(--mono)">this = undefined (strict mode)</text>
+          </svg>
+          <div class="diagram-caption">The object left of the dot becomes <code>this</code>. With no dot, <code>this</code> falls back to <code>window</code> in non-strict code, or <code>undefined</code> in strict mode.</div>
+        </div>
+
+        <p>Try it below. The playground runs inside a hidden sandbox page, so its global object is that sandbox's <code>window</code>, and its <code>window.name</code> is an empty string. That empty string will matter in the next section.</p>
+
+        <div class="playground" data-title="Try it: left of the dot">
+<pre class="playground-src">function whatIsThis() {
+  if (this === window) {
+    console.log("this is the window (global) object");
+  } else {
+    console.log("this is:", JSON.stringify(this));
+  }
+}
+
+whatIsThis();          // plain call: the window is the hidden caller
+
+const obj = { label: "obj", whatIsThis: whatIsThis };
+obj.whatIsThis();      // obj is left of the dot
+
+const person1 = {
+  name: "conan",
+  sing() {
+    return `${this.name} sings LA LA LA`;
+  },
+};
+
+console.log(person1.sing());   // person1 is left of the dot</pre>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="losing-this" data-tags="lost context,detached method,plain call,window.name,bind fix,callback">
+        <h2>Losing this: Detached Methods</h2>
+        <p class="lede">Copying a method into a variable detaches it from its object, and the next call gets the wrong <code>this</code>.</p>
+        <p>Functions in JavaScript are values. You can store them in variables and pass them around like numbers or strings. But when you copy a method out of its object, the copy carries <strong>no memory</strong> of the object it came from. Only the call site decides <code>this</code>, and the new call site has no dot.</p>
+
+        <div class="code-block" data-label="introThis.js">
+<pre><code>const person1 = {
+  name: "conan",
+  sing: function () {
+    return `${this.name} sings LA LA LA`;
+  },
+};
+
+// STEP A: we are NOT calling sing here. We only copy the
+// function value into a new variable. pSing has no
+// connection to person1 anymore.
+const pSing = person1.sing;
+
+// STEP B: a plain call. No object on the left.
+// In non-strict browser code, `this` falls back to window.
+// window.name is an empty string, so the name disappears.
+console.log(pSing());</code></pre>
+        </div>
+        <div class="output-block"> sings LA LA LA</div>
+
+        <p>Read that output carefully. The song is still there, but the name in front of it is gone. The function returned <code>window.name + " sings LA LA LA"</code>, and <code>window.name</code> is <code>""</code>. Nothing crashed, which makes this bug easy to miss.</p>
+
+        <h3>The fix: bind</h3>
+        <p><code>bind</code> creates a <em>new</em> function whose <code>this</code> is permanently locked to the object you pass. After that, it no longer matters how or where the function is called.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Detached, this is lost">
+            <div class="code-block"><pre><code>const pSing = person1.sing;
+pSing();
+// " sings LA LA LA"
+// this === window, name is ""</code></pre></div>
+            <p>The copy forgot its owner. The plain call hands <code>this</code> to the window.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Bound, this is locked">
+            <div class="code-block"><pre><code>const pSingFixed =
+  person1.sing.bind(person1);
+pSingFixed();
+// "conan sings LA LA LA"</code></pre></div>
+            <p><code>bind(person1)</code> returns a new function where <code>this</code> is always <code>person1</code>, no matter who calls it.</p>
+          </div>
+        </div>
+
+        <div class="callout warn" data-title="Where This Bites in Real Code">
+          <p>You rarely detach a method on purpose. It happens whenever you hand a method to someone else to call later: <code>setTimeout(person1.sing, 1000)</code>, <code>button.addEventListener("click", person1.sing)</code>, or passing a method as a callback (a function given to other code to run later). All of these pass the bare function, so the context is lost. Sections below cover each case.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: lose this, then fix it with bind">
+<pre class="playground-src">const person1 = {
+  name: "conan",
+  sing() {
+    return `${this.name} sings LA LA LA`;
+  },
+};
+
+// 1. Works: person1 is left of the dot.
+console.log("1:", person1.sing());
+
+// 2. Detached copy. The plain call runs with this = window,
+//    and window.name here is "" (empty string).
+const pSing = person1.sing;
+console.log("2:", pSing());
+
+// 3. The fix: bind returns a NEW function with this
+//    locked to person1 forever.
+const pSingFixed = person1.sing.bind(person1);
+console.log("3:", pSingFixed());</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: <code>const s = person1.sing; console.log(s());</code> prints what, and why?</summary>
+          <div class="reveal-body"><p>It prints <code>" sings LA LA LA"</code> with nothing before "sings". <code>s()</code> is a plain call, so in non-strict browser code <code>this</code> is <code>window</code>. The template string reads <code>window.name</code>, which is an empty string. No error is thrown, which is why this bug hides so well.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="this-in-classes" data-tags="class,strict mode,static method,instance,TypeError,undefined this">
+        <h2>this Inside Classes</h2>
+        <p class="lede">Class methods follow the same rules, with one big twist: class code always runs in strict mode, so a lost <code>this</code> is <code>undefined</code>, not <code>window</code>.</p>
+        <p><em>Strict mode</em> is a stricter version of JavaScript that turns silent mistakes into errors. All code inside a <code>class</code> block is automatically strict. You do not need to write <code>"use strict"</code> yourself.</p>
+
+        <div class="code-block" data-label="this_and_classes.js">
+<pre><code>class Cat {
+  constructor(firstName) {
+    this.firstName = firstName;
+  }
+
+  // INSTANCE METHOD: lives on each cat you create
+  dance(style = "tango") {
+    return `Meow I am ${this.firstName} and I like to ${style}`;
+  }
+
+  // STATIC METHOD: lives on the Cat class itself, not on instances
+  static getRandomCat() {
+    console.log("static method this is:", this);
+  }
+}
+
+const fluffy = new Cat("fluffy");
+
+// 1. Instance context: fluffy is left of the dot.
+console.log(fluffy.dance());
+console.log(fluffy.dance("salsa"));
+
+// 2. Static context: Cat is left of the dot,
+//    so `this` is the Cat class itself.
+Cat.getRandomCat();</code></pre>
+        </div>
+        <div class="output-block">Meow I am fluffy and I like to tango
+Meow I am fluffy and I like to salsa
+static method this is: class Cat { ... }</div>
+
+        <p>The left of the dot rule explains both calls. In <code>fluffy.dance()</code>, <code>this</code> is the <code>fluffy</code> instance. In <code>Cat.getRandomCat()</code>, <code>this</code> is the <code>Cat</code> class, because static methods are attached to the class, not to instances.</p>
+
+        <h3>The strict mode twist</h3>
+        <p>Now detach a class method, exactly like the previous section did with a plain object.</p>
+
+        <div class="code-block" data-label="tricky_this.js">
+<pre><code>const fDance = fluffy.dance;   // detached copy
+
+fDance();
+// Uncaught TypeError:
+// Cannot read properties of undefined (reading 'firstName')</code></pre>
+        </div>
+
+        <p>Why an error this time? Because <code>dance</code> came from a class, it runs in strict mode. In strict mode a plain call does <strong>not</strong> fall back to <code>window</code>. <code>this</code> stays <code>undefined</code>. The method then tries to read <code>undefined.firstName</code>, and reading any property of <code>undefined</code> throws a <code>TypeError</code> immediately.</p>
+
+        <div class="callout danger" data-title="The Key Distinction">
+          <p>A detached method from a <strong>plain object</strong> called plainly gets <code>this = window</code> (non-strict), so it fails <em>quietly</em> with wrong output.</p>
+          <p>A detached method from a <strong>class</strong> called plainly gets <code>this = undefined</code> (strict), so it fails <em>loudly</em> with a <code>TypeError</code>. The loud failure is actually the friendlier one, because you notice it right away.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: <code>const d = fluffy.dance; d();</code> What happens, and how is it different from the plain-object case?</summary>
+          <div class="reveal-body"><p>It throws <code>TypeError: Cannot read properties of undefined (reading 'firstName')</code>. Class bodies are always strict mode, so the plain call leaves <code>this</code> as <code>undefined</code> instead of substituting <code>window</code>. With a plain object you would get silent wrong output (empty name); with a class you get an immediate crash.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="the-call-method" data-tags="call,Function.prototype.call,method borrowing,explicit this,arguments">
+        <h2>call: Run Now with a Chosen this</h2>
+        <p class="lede"><code>fn.call(thisArg, a, b)</code> runs the function immediately and forces <code>this</code> to be whatever you pass first.</p>
+        <p>Every function has a built-in method named <code>call</code>. Its first argument becomes <code>this</code> inside the function. Any arguments after that are passed to the function one by one, separated by commas. This is called setting <code>this</code> <em>explicitly</em>: you choose it instead of letting the call site decide.</p>
+
+        <h3>Rescuing a detached class method</h3>
+        <div class="code-block" data-label="the_call_method.js">
+<pre><code>const blue = new Cat("blue");
+const blueDance = blue.dance;   // detached
+
+// blueDance();  ->  TypeError (strict mode, this is undefined)
+
+// FIXED: "run now, and use blue as your this"
+console.log(blueDance.call(blue));
+
+// Arguments come after the this value:
+console.log(blueDance.call(blue, "salsa"));</code></pre>
+        </div>
+        <div class="output-block">Meow I am blue and I like to tango
+Meow I am blue and I like to salsa</div>
+
+        <h3>Method borrowing</h3>
+        <p><code>call</code> also lets one object borrow a method from another. <code>lisa</code> below has no <code>sing</code> method of her own, but she can use Conan's for one call.</p>
+
+        <div class="code-block" data-label="method_borrowing.js">
+<pre><code>const conan = {
+  name: "Conan",
+  city: "Los Angeles",
+  sing() {
+    return `${this.name} Sings LA LA LA`;
+  },
+};
+
+const lisa = { name: "Lisa", city: "New York" };
+
+console.log(conan.sing());           // normal call
+console.log(conan.sing.call(lisa));  // borrowed: this = lisa</code></pre>
+        </div>
+        <div class="output-block">Conan Sings LA LA LA
+Lisa Sings LA LA LA</div>
+
+        <div class="callout tip" data-title="When to Reach for call">
+          <p>Use <code>call</code> when you want to run a function <em>right now</em> with a specific <code>this</code>, either to rescue a detached method or to borrow a method that another object does not have. If you need to run it <em>later</em>, that is a job for <code>bind</code>.</p>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="the-apply-method" data-tags="apply,Function.prototype.apply,array arguments,Math.max,arguments object,spread operator">
+        <h2>apply: Same Idea, Arguments as an Array</h2>
+        <p class="lede"><code>fn.apply(thisArg, [a, b])</code> works exactly like <code>call</code>, but takes the function's arguments grouped in one array.</p>
+        <p>A simple memory trick: <strong>a</strong>pply takes an <strong>a</strong>rray, <strong>c</strong>all takes <strong>c</strong>ommas. Everything else is identical: the function runs immediately, and the first argument becomes <code>this</code>.</p>
+
+        <div class="code-block" data-label="the_apply_method.js">
+<pre><code>const ringo = {
+  firstName: "Ringo",
+  greet: function (greeting, punctuation) {
+    console.log(`${this.firstName} says ${greeting}${punctuation}`);
+  },
+};
+
+const george = { firstName: "George", lastName: "Harrison" };
+
+// call: arguments one by one, separated by commas
+ringo.greet.call(george, "Hi", "!");
+
+// apply: the same arguments packed into ONE array
+ringo.greet.apply(george, ["Hello", "!!!"]);</code></pre>
+        </div>
+        <div class="output-block">George says Hi!
+George says Hello!!!</div>
+
+        <h3>The classic Math.max trick</h3>
+        <p><code>Math.max</code> expects separate numbers, like <code>Math.max(1, 2, 3)</code>. It does not understand an array. Before modern JavaScript (ES6), <code>apply</code> was the standard way to feed an array into such a function, because <code>apply</code> spreads the array out into individual arguments.</p>
+
+        <div class="code-block" data-label="math_max.js">
+<pre><code>const nums = [1, 2, 3, 4, 5];
+
+console.log(Math.max(nums));             // NaN, it cannot read an array
+
+// The first argument is the `this` value. Math.max does not
+// use `this` internally, so we pass null as a placeholder.
+console.log(Math.max.apply(null, nums)); // 5
+
+// Behind the scenes, apply turns
+//   Math.max.apply(null, [1, 2, 3, 4, 5])
+// into
+//   Math.max(1, 2, 3, 4, 5)</code></pre>
+        </div>
+        <div class="output-block">NaN
+5</div>
+
+        <p><code>apply</code> also accepts <em>array-like</em> objects: things that have numbered slots and a length but are not true arrays. The old <code>arguments</code> object inside a regular function is the classic example.</p>
+
+        <div class="code-block" data-label="apply.js">
+<pre><code>function maximum() {
+  // `arguments` holds everything passed in, as an array-like object.
+  return Math.max.apply(null, arguments);
+}
+
+maximum(1, 5, 2, 99, 3, 5);   // 99</code></pre>
+        </div>
+
+        <div class="callout info" data-title="Modern Note (ES6+)">
+          <p>Today the spread operator usually replaces this trick: <code>Math.max(...nums)</code> gives the same result with cleaner syntax. <code>apply</code> is still worth knowing, because you will meet it in older codebases and it makes <code>bind</code> easier to understand.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: call and apply">
+<pre class="playground-src">class Cat {
+  constructor(firstName) { this.firstName = firstName; }
+  dance(style = "tango") {
+    return `Meow I am ${this.firstName} and I like to ${style}`;
+  }
+}
+
+const blue = new Cat("blue");
+const blueDance = blue.dance;      // detached, and class code is strict
+
+try {
+  blueDance();                     // this is undefined -> TypeError
+} catch (e) {
+  console.log("Plain call failed:", e.message);
+}
+
+console.log(blueDance.call(blue));           // rescued
+console.log(blueDance.call(blue, "salsa"));  // args after the this value
+
+// apply: same thing, arguments in ONE array
+const ringo = {
+  firstName: "Ringo",
+  greet(greeting, punctuation) {
+    return `${this.firstName} says ${greeting}${punctuation}`;
+  },
+};
+const george = { firstName: "George" };
+
+console.log(ringo.greet.call(george, "Hi", "!"));
+console.log(ringo.greet.apply(george, ["Hello", "!!!"]));
+
+// The old-school array trick:
+const nums = [1, 2, 3, 4, 5];
+console.log("Math.max(nums) ->", String(Math.max(nums)));
+console.log("Math.max.apply(null, nums) ->", Math.max.apply(null, nums));</pre>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="the-bind-method" data-tags="bind,Function.prototype.bind,bound function,partial application,preset arguments,sales tax">
+        <h2>bind: A Permanent this, and Partial Application</h2>
+        <p class="lede"><code>fn.bind(thisArg)</code> does not run the function. It returns a new function whose <code>this</code> is locked forever.</p>
+        <p><code>call</code> and <code>apply</code> are one-time tools: they run the function immediately, and if you want the same forced <code>this</code> again, you must type the whole thing again. <code>bind</code> solves the repetition. It builds a <strong>new function</strong> with the <code>this</code> value baked in, which you can store and call as many times as you like.</p>
+
+        <div class="code-block" data-label="the_bind_method.js">
+<pre><code>const conan = {
+  name: "Conan",
+  city: "Los Angeles",
+  sing: function () {
+    console.log(`${this.name} sings LA LA LA`);
+  },
+};
+
+const lisa = { name: "Lisa", city: "New York" };
+
+// The one-time way: repeat the call every time.
+conan.sing.call(lisa);   // "Lisa sings LA LA LA"
+conan.sing.call(lisa);   // "Lisa sings LA LA LA"  (typed again)
+
+// The permanent way: build a bound function ONCE.
+// Note: no parentheses after sing, we are not calling it.
+const lisaSing = conan.sing.bind(lisa);
+
+// lisaSing is just a function value. In the console it shows as:
+// f () { [native code] }
+
+lisaSing();   // "Lisa sings LA LA LA"
+lisaSing();   // "Lisa sings LA LA LA"  (no conan, no lisa mentioned)</code></pre>
+        </div>
+
+        <div class="callout warn" data-title="Two bind Gotchas">
+          <p>1. <code>conan.sing.bind(lisa)</code> on its own does nothing visible. It returns the new function, and if you do not store or call it, the value is thrown away.</p>
+          <p>2. A bound function cannot be re-bound. Once <code>this</code> is locked, later <code>call</code>, <code>apply</code>, or <code>bind</code> attempts cannot change it.</p>
+        </div>
+
+        <h3>Partial application: binding arguments, not just this</h3>
+        <p><code>bind</code> can also lock in leading arguments. Everything you pass after the <code>this</code> value is permanently glued to the front of the argument list. Pre-filling some arguments of a function like this is called <em>partial application</em>. When the function ignores <code>this</code> entirely, you pass <code>null</code> as a placeholder in the first slot.</p>
+
+        <div class="code-block" data-label="bind_examples.js">
+<pre><code>function applySalesTax(taxRate, price) {
+  return price * taxRate;
+}
+
+// Lock taxRate to 0.0725. Only price is still needed.
+const applyCASalesTax = applySalesTax.bind(null, 0.0725);
+console.log(applyCASalesTax(100));   // 7.25  (runs 100 * 0.0725)
+
+const applyMNSalesTax = applySalesTax.bind(null, 0.06);
+console.log(applyMNSalesTax(100));   // 6
+
+function multiply(a, b) {
+  return a * b;
+}
+
+// double behaves as if you wrote: function double(b) { return 2 * b; }
+const double = multiply.bind(null, 2);
+const triple = multiply.bind(null, 3);</code></pre>
+        </div>
+        <div class="output-block">7.25
+6</div>
+
+        <div class="playground" data-title="Try it: partial application with bind">
+<pre class="playground-src">function applySalesTax(taxRate, price) {
+  return price * taxRate;
+}
+
+// First slot is the `this` value. applySalesTax never uses
+// `this`, so null is a fine placeholder.
+const applyCASalesTax = applySalesTax.bind(null, 0.0725);
+const applyMNSalesTax = applySalesTax.bind(null, 0.06);
+
+console.log("CA tax on $100:", applyCASalesTax(100));
+console.log("MN tax on $100:", applyMNSalesTax(100));
+
+function multiply(a, b) { return a * b; }
+const double = multiply.bind(null, 2);
+const triple = multiply.bind(null, 3);
+
+console.log("double(9):", double(9));
+console.log("triple(9):", triple(9));</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what does <code>conan.sing.bind(lisa)</code> print, on its own line, with nothing else?</summary>
+          <div class="reveal-body"><p>Nothing. <code>bind</code> never runs the function. It only returns a new bound function, and here that returned value is discarded. To see "Lisa sings LA LA LA" you must store the result and call it: <code>const f = conan.sing.bind(lisa); f();</code></p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="bind-events-and-timers" data-tags="addEventListener,event listener,setInterval,setTimeout,timer,button,counter,NaN,bind this">
+        <h2>bind with Event Listeners and Timers</h2>
+        <p class="lede">Browsers call your functions for you, and when they do, they choose <code>this</code>. <code>bind</code> takes that choice back.</p>
+
+        <h3>Event listeners</h3>
+        <p>An <em>event listener</em> is a function you hand to the browser with <code>addEventListener</code>, to be run later when something happens (a click, a keypress). The examples below are shown as static code because they need real buttons in a real page. Imagine this HTML behind them:</p>
+
+        <div class="code-block" data-label="index.html">
+<pre><code>&lt;button id="clickMe2"&gt;Click Me 2&lt;/button&gt;
+&lt;button id="clickMe3"&gt;Click Me 3&lt;/button&gt;</code></pre>
+        </div>
+
+        <div class="code-block" data-label="bind_with_events.js">
+<pre><code>const conan = {
+  name: "Conan",
+  sing: function () {
+    console.log("this is:", this);
+    console.log(`${this.name} sings LA LA LA`);
+  },
+};
+
+// BROKEN: we pass the bare function. We do not call it,
+// we just hand it over to the button.
+const btn2 = document.querySelector("#clickMe2");
+btn2.addEventListener("click", conan.sing);
+
+// FIXED: bind creates a new function with this locked to conan.
+const btn3 = document.querySelector("#clickMe3");
+btn3.addEventListener("click", conan.sing.bind(conan));</code></pre>
+        </div>
+
+        <p>What happens in the page: when you click button 2, the browser's event system calls the listener and deliberately sets <code>this</code> to the element that fired the event, the <code>&lt;button&gt;</code> itself. A button element has a built-in <code>name</code> property that defaults to an empty string, so the console shows:</p>
+
+        <div class="output-block">this is: &lt;button id="clickMe2"&gt;...&lt;/button&gt;
+ sings LA LA LA</div>
+
+        <p>When you click button 3, the bound function ignores the browser's choice. <code>this</code> stays locked to <code>conan</code>:</p>
+
+        <div class="output-block">this is: {name: "Conan", sing: f}
+Conan sings LA LA LA</div>
+
+        <p>An arrow function in a constructor is another common fix for listeners. The arrow inherits <code>this</code> from the constructor, which is the new instance (the arrow rules are explained fully in the next section). This pattern gives every instance its own working listener:</p>
+
+        <div class="code-block" data-label="arrowFunctions.js">
+<pre><code>class CounterGame {
+  constructor(initialCount, buttonElement) {
+    this.count = initialCount;
+    this.button = buttonElement;
+    // The arrow inherits `this` from the constructor: the instance.
+    this.button.addEventListener("click", () =&gt; this.incrementCount());
+  }
+  incrementCount() {
+    this.count += 1;
+    console.log(this.count);
+  }
+}
+
+const counter  = new CounterGame(1,   document.querySelector("#clickMe"));
+const counter2 = new CounterGame(100, document.querySelector("#clickMe2"));
+// In the page: clicking button 1 logs 2, 3, 4...
+// clicking button 2 logs 101, 102, 103... Two independent counters.</code></pre>
+        </div>
+
+        <h3>Timers</h3>
+        <p><code>setInterval(fn, ms)</code> asks the browser to call <code>fn</code> again and again, every <code>ms</code> milliseconds. Just like a button, the timer system calls your function plainly, so a regular function callback loses the instance.</p>
+
+        <div class="code-block" data-label="counter_broken.js">
+<pre><code>class Counter {
+  constructor(startingNum = 0, incrementAmt = 1) {
+    this.count = startingNum;
+    this.incrementAmt = incrementAmt;
+  }
+  start() {
+    setInterval(function () {
+      // PROBLEM: the timer calls this regular function plainly,
+      // so `this` is the window, not the Counter instance.
+      console.log(this.count);          // undefined
+      this.count += this.incrementAmt;  // undefined + undefined = NaN
+    }, 1000);
+  }
+}
+
+new Counter().start();</code></pre>
+        </div>
+        <div class="output-block">undefined
+NaN
+NaN
+NaN
+... (forever)</div>
+
+        <p>The first tick logs <code>undefined</code> because <code>window.count</code> does not exist. Then <code>undefined + undefined</code> produces <code>NaN</code> ("not a number"), and the code even writes that <code>NaN</code> onto the window as <code>window.count</code>, quietly polluting the global object. In strict code or inside a module, <code>this</code> would be <code>undefined</code> instead and the first tick would throw a <code>TypeError</code>.</p>
+
+        <p><strong>Solution A: inline bind.</strong> Attach <code>.bind(this)</code> directly to the callback. Important detail: at the moment <code>bind(this)</code> runs, we are still inside <code>start()</code>, and <code>start()</code> was called as <code>myCounter.start()</code>, so <code>this</code> there is the instance. We are binding the instance, not whatever the timer would have chosen later.</p>
+
+        <div class="code-block" data-label="counter_inline_bind.js">
+<pre><code>start() {
+  setInterval(
+    function () {
+      console.log(this.count);
+      this.count += this.incrementAmt;
+    }.bind(this),   // lock this = the Counter instance
+    1000
+  );
+}</code></pre>
+        </div>
+
+        <p><strong>Solution B: a named method plus bind (the cleaner pattern).</strong> Keep the logic in its own method, and bind it when you pass it. Passing <code>this.incrementAndPrint</code> without <code>bind</code> would detach it and lose the context all over again.</p>
+
+        <div class="code-block" data-label="counter.js">
+<pre><code>class Counter {
+  constructor(startingNum = 0, incrementAmt = 1) {
+    this.count = startingNum;
+    this.incrementAmt = incrementAmt;
+  }
+  start() {
+    setInterval(this.incrementAndPrint.bind(this), 1000);
+  }
+  incrementAndPrint() {
+    console.log(this.count);
+    this.count += this.incrementAmt;
+  }
+}
+
+const myCounter = new Counter();
+myCounter.start();</code></pre>
+        </div>
+        <div class="output-block">0
+1
+2
+... (one per second, correct)</div>
+
+        <div class="callout tip" data-title="A Third Option">
+          <p>An arrow function callback, <code>setInterval(() =&gt; { ... }, 1000)</code>, also solves this, because arrows never get their own <code>this</code>. The next section explains exactly why.</p>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="arrow-functions-and-this" data-tags="arrow function,lexical this,setTimeout,inherit this,regular function,scope">
+        <h2>Arrow Functions and Lexical this</h2>
+        <p class="lede">Arrow functions do not have their own <code>this</code>. They borrow it from the code around them, decided by where they are written.</p>
+        <p>Every rule so far answered "how was the function <em>called</em>?" Arrow functions opt out of that question completely. An arrow looks outward to its surrounding scope (the function it was written inside) and uses that scope's <code>this</code>. This is called <em>lexical</em> <code>this</code>: "lexical" means "based on where the code sits in the source", not on who calls it.</p>
+
+        <div class="code-block" data-label="cat.js">
+<pre><code>class Cat {
+  constructor(firstName) {
+    this.firstName = firstName;
+  }
+
+  superGreet() {
+    // #1 Baseline: called as kitty.superGreet(),
+    // so here `this` is the kitty instance.
+    console.log(`#1: I am ${this.firstName}`);
+
+    // #2 REGULAR function: gets its OWN this.
+    // The timer calls it plainly later, so `this` is reset
+    // to the window (or undefined in strict code).
+    setTimeout(function () {
+      console.log("THIS IS:", this);
+      console.log(`#2 I am ${this.firstName}`);
+    }, 500);
+
+    // #3 ARROW function: has NO own this.
+    // It inherits `this` from superGreet, the kitty instance.
+    setTimeout(() =&gt; {
+      console.log("THIS IS:", this);
+      console.log(`#3 I am ${this.firstName}`);
+    }, 1000);
+  }
+}
+
+let kitty = new Cat("Kitty");
+kitty.superGreet();</code></pre>
+        </div>
+        <div class="output-block">#1: I am Kitty
+(after 500ms)
+THIS IS: [Window object]
+#2 I am undefined
+(after 1000ms)
+THIS IS: Cat { firstName: 'Kitty' }
+#3 I am Kitty</div>
+
+        <p>Walk through it step by step. <code>superGreet</code> runs with <code>this = kitty</code> because of the dot call. The regular function in the first timer throws that context away: when the timer fires, the call is plain, so <code>this</code> becomes the window and <code>window.firstName</code> is <code>undefined</code>. The arrow in the second timer never had its own <code>this</code> to lose. It simply keeps reading <code>superGreet</code>'s <code>this</code>, which is still the cat.</p>
+
+        <div class="callout warn" data-title="Arrows Are Not Always the Answer">
+          <p>The same behaviour that fixes callbacks makes arrows a poor choice for object methods. If you write <code>sing: () =&gt; this.name</code> on an object literal, the arrow inherits <code>this</code> from the surrounding script, not from the object, so even <code>cat.sing()</code> ignores the dot. You can see this live in the resolver widget below. Also note: <code>call</code>, <code>apply</code>, and <code>bind</code> cannot change an arrow's <code>this</code> either.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: why does the arrow callback see the cat, when the regular function does not?</summary>
+          <div class="reveal-body"><p>A regular function gets a fresh <code>this</code> on every call, and the timer calls it plainly, so it gets the window (or <code>undefined</code> in strict code). An arrow function has no own <code>this</code> at all, so it reads the <code>this</code> of the scope it was written in. That scope is <code>superGreet</code>, whose <code>this</code> is the instance, because it was called as <code>kitty.superGreet()</code>.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="this-resolver" data-tags="widget,interactive,resolver,predict this,call styles,decision flowchart,summary">
+        <h2>Interactive: The this Resolver</h2>
+        <p class="lede">Predicting <code>this</code> is the hardest skill in this module. This panel runs one shared method seven different ways so you can test every rule live.</p>
+        <p>All seven buttons use the same tiny setup. The only thing that changes is the <strong>call style</strong>:</p>
+
+        <div class="code-block" data-label="resolver-setup.js">
+<pre><code>const cat = {
+  name: "Blue",
+  sing() {
+    return this.name + " sings";
+  },
+};
+
+const dog = { name: "Rex" };
+
+// Plus one variant where sing is an arrow function:
+const arrowCat = {
+  name: "Blue",
+  sing: () =&gt; this.name + " sings",
+};</code></pre>
+        </div>
+
+        <p>One honesty note: the widget really executes each scenario. To report on calls it does not make itself (like the one <code>setTimeout</code> schedules), the real <code>sing</code> also writes what it saw as <code>this</code> into a small log object before returning. This page's script runs in non-strict mode on purpose, so plain calls show the classic browser fallback, <code>this = window</code>.</p>
+
+        <div class="widget" id="this-widget">
+          <div class="widget-title">The this Resolver</div>
+          <p class="note" style="margin:0 0 10px;">Pick a call style. Predict what <code>this</code> will be, then click and check.</p>
+          <div id="this-buttons" style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" data-this-scenario="dot" style="font-family:var(--mono);">cat.sing()</button>
+            <button type="button" data-this-scenario="detached" style="font-family:var(--mono);">const f = cat.sing; f()</button>
+            <button type="button" data-this-scenario="call" style="font-family:var(--mono);">cat.sing.call(dog)</button>
+            <button type="button" data-this-scenario="apply" style="font-family:var(--mono);">cat.sing.apply(dog)</button>
+            <button type="button" data-this-scenario="bind" style="font-family:var(--mono);">const g = cat.sing.bind(dog); g()</button>
+            <button type="button" data-this-scenario="timer" style="font-family:var(--mono);">setTimeout(cat.sing, 0)</button>
+            <button type="button" data-this-scenario="arrow" style="font-family:var(--mono);">arrowCat.sing()</button>
+          </div>
+          <div id="this-result" style="display:none;margin-top:16px;border-top:1px solid var(--border);padding-top:12px;font-size:14px;">
+            <div style="margin:4px 0;"><strong style="color:var(--muted);">Call style&nbsp;&nbsp;</strong><code id="this-r-style" style="font-family:var(--mono);"></code></div>
+            <div style="margin:4px 0;"><strong style="color:var(--muted);">this became&nbsp;&nbsp;</strong><span id="this-r-this" style="font-family:var(--mono);color:var(--accent);"></span></div>
+            <div style="margin:4px 0;"><strong style="color:var(--muted);">Result&nbsp;&nbsp;</strong><span id="this-r-value" style="font-family:var(--mono);"></span></div>
+            <div id="this-r-rule" style="margin:10px 0 0;color:var(--info);"></div>
+            <div id="this-r-note" style="margin:6px 0 0;color:var(--muted);font-size:12.5px;"></div>
+          </div>
+        </div>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 350" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="this-arrowB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+            <!-- Q1 -->
+            <rect x="225" y="14" width="250" height="44" rx="9" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="350" y="42" text-anchor="middle" font-size="15" fill="var(--text)">Is it an arrow function?</text>
+            <!-- yes branch -->
+            <line x1="475" y1="36" x2="540" y2="36" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <text x="505" y="28" text-anchor="middle" font-size="12" fill="var(--muted)">yes</text>
+            <rect x="543" y="8" width="150" height="82" rx="9" fill="var(--surface)" stroke="var(--good)"/>
+            <text x="618" y="34" text-anchor="middle" font-size="12.5" fill="var(--good)">this is inherited</text>
+            <text x="618" y="52" text-anchor="middle" font-size="12.5" fill="var(--good)">from the surrounding</text>
+            <text x="618" y="70" text-anchor="middle" font-size="12.5" fill="var(--good)">scope (lexical)</text>
+            <!-- no branch -->
+            <line x1="350" y1="58" x2="350" y2="94" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <text x="364" y="80" font-size="12" fill="var(--muted)">no</text>
+            <!-- Q2 -->
+            <rect x="225" y="96" width="250" height="44" rx="9" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="350" y="124" text-anchor="middle" font-size="15" fill="var(--text)">How is it called?</text>
+            <!-- branch elbows -->
+            <path d="M350 140 L350 168 L90 168 L90 206" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <path d="M350 140 L350 168 L263 168 L263 206" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <path d="M350 140 L350 168 L437 168 L437 206" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <path d="M350 140 L350 168 L610 168 L610 206" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <!-- branch boxes -->
+            <rect x="15" y="210" width="150" height="52" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="90" y="232" text-anchor="middle" font-size="14" fill="var(--text)" style="font-family:var(--mono)">new Fn()</text>
+            <text x="90" y="250" text-anchor="middle" font-size="11" fill="var(--muted)">constructor call</text>
+            <rect x="188" y="210" width="150" height="52" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="263" y="232" text-anchor="middle" font-size="14" fill="var(--text)" style="font-family:var(--mono)">obj.fn()</text>
+            <text x="263" y="250" text-anchor="middle" font-size="11" fill="var(--muted)">dot call</text>
+            <rect x="362" y="210" width="150" height="52" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="437" y="232" text-anchor="middle" font-size="12" fill="var(--text)" style="font-family:var(--mono)">.call / .apply / .bind</text>
+            <text x="437" y="250" text-anchor="middle" font-size="11" fill="var(--muted)">explicit this</text>
+            <rect x="535" y="210" width="150" height="52" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="610" y="232" text-anchor="middle" font-size="14" fill="var(--text)" style="font-family:var(--mono)">fn()</text>
+            <text x="610" y="250" text-anchor="middle" font-size="11" fill="var(--muted)">plain call</text>
+            <!-- result arrows -->
+            <line x1="90" y1="262" x2="90" y2="290" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <line x1="263" y1="262" x2="263" y2="290" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <line x1="437" y1="262" x2="437" y2="290" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <line x1="610" y1="262" x2="610" y2="290" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#this-arrowB)"/>
+            <!-- results -->
+            <text x="90" y="312" text-anchor="middle" font-size="12.5" fill="var(--good)">the brand new</text>
+            <text x="90" y="328" text-anchor="middle" font-size="12.5" fill="var(--good)">object being built</text>
+            <text x="263" y="312" text-anchor="middle" font-size="12.5" fill="var(--good)">the object left</text>
+            <text x="263" y="328" text-anchor="middle" font-size="12.5" fill="var(--good)">of the dot</text>
+            <text x="437" y="312" text-anchor="middle" font-size="12.5" fill="var(--good)">whatever you</text>
+            <text x="437" y="328" text-anchor="middle" font-size="12.5" fill="var(--good)">passed in</text>
+            <text x="610" y="312" text-anchor="middle" font-size="12.5" fill="var(--bad)">window (non-strict)</text>
+            <text x="610" y="328" text-anchor="middle" font-size="12.5" fill="var(--bad)">undefined (strict)</text>
+          </svg>
+          <div class="diagram-caption">How to resolve <code>this</code>: ask the questions in order. Arrow function first, then look at how the call is made.</div>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="practice-problems" data-tags="practice,exercise,greetFluffy,Timer,clearInterval,buggy code,worked solution">
+        <h2>Practice Problems</h2>
+        <p class="lede">Two buggy-code exercises from the course, each solved with one of the tools from this module.</p>
+
+        <h3>Problem 1: greetFluffy</h3>
+        <p><strong>Task.</strong> Write a function called <code>greetFluffy</code> that returns the string <code>"Hello Fluffy Meowson"</code>. You must invoke the existing <code>greet</code> method, but make it return Fluffy's name instead of <code>"Hello Butters Cluckly"</code>. You may not modify the <code>fluffy</code> object.</p>
+
+        <div class="code-block" data-label="problem1.js">
+<pre><code>const butters = {
+  firstName: "Butters",
+  lastName: "Cluckly",
+  greet: function () {
+    return `Hello ${this.firstName} ${this.lastName}`;
+  },
+};
+
+const fluffy = {
+  firstName: "Fluffy",
+  lastName: "Meowson",
+};</code></pre>
+        </div>
+
+        <p><strong>How to think about it.</strong> The string we want comes from <code>greet</code>, but <code>greet</code> reads <code>this.firstName</code> and <code>this.lastName</code>. So the real question is: how do we run <code>butters.greet</code> with <code>this = fluffy</code>? That is method borrowing, and <code>call</code> does it in one line. We run the function immediately and we need no arguments, so <code>call</code> is the natural pick (<code>apply</code> would also work, and <code>bind</code> would work if we called the bound function).</p>
+
+        <div class="code-block" data-label="problem1_solution.js">
+<pre><code>function greetFluffy() {
+  return butters.greet.call(fluffy);
+}
+
+greetFluffy();   // "Hello Fluffy Meowson"</code></pre>
+        </div>
+
+        <h3>Problem 2: a Timer that stops itself</h3>
+        <p><strong>Task.</strong> In the <code>Timer</code> class below, fix the <code>start</code> method so it logs the <code>tick</code> property correctly at one-second intervals, and add a <code>stop</code> method that clears the interval. The timer should stop after 5 ticks.</p>
+
+        <div class="code-block" data-label="problem2_starter.js">
+<pre><code>class Timer {
+  constructor() {
+    this.tick = 0;
+    this.timerId = null;
+  }
+
+  start() {
+    this.timerId = setInterval(function () {
+      console.log(this.tick++);   // BUG: whose tick?
+    }, 1000);
+  }
+}</code></pre>
+        </div>
+
+        <p><strong>How to think about it.</strong> There are two bugs hiding in one. First, the callback is a regular function, so when the timer fires, <code>this</code> is not the Timer instance (the "bind with timers" problem again). Second, to stop later we must keep the id that <code>setInterval</code> returns and hand it to <code>clearInterval</code>, and the stop check needs the correct <code>this</code> too. Binding the callback with <code>.bind(this)</code> fixes both reads at once, because inside <code>start()</code> the value of <code>this</code> is the instance.</p>
+
+        <div class="code-block" data-label="problem2_solution.js">
+<pre><code>class Timer {
+  constructor() {
+    this.tick = 0;
+    this.timerId = null;
+  }
+
+  start() {
+    this.timerId = setInterval(
+      function () {
+        console.log(this.tick++);
+        if (this.tick &gt; 4) {
+          this.stop();
+        }
+      }.bind(this),   // lock this = the Timer instance
+      1000
+    );
+  }
+
+  stop() {
+    clearInterval(this.timerId);
+  }
+}</code></pre>
+        </div>
+        <div class="output-block">0
+1
+2
+3
+4
+(then silence: the timer stopped itself)</div>
+
+        <p>Why it stops after 5 ticks: <code>this.tick++</code> logs the old value first and then adds one. After the tick that logs <code>4</code>, <code>tick</code> becomes <code>5</code>, the check <code>this.tick &gt; 4</code> passes, and <code>this.stop()</code> calls <code>clearInterval(this.timerId)</code>. An arrow function callback would work equally well here in place of <code>.bind(this)</code>.</p>
+
+        <div class="playground" data-title="Try it: both practice problems">
+<pre class="playground-src">// Problem 1: borrow greet with call
+const butters = {
+  firstName: "Butters",
+  lastName: "Cluckly",
+  greet: function () {
+    return `Hello ${this.firstName} ${this.lastName}`;
+  },
+};
+
+const fluffy = { firstName: "Fluffy", lastName: "Meowson" };
+
+function greetFluffy() {
+  return butters.greet.call(fluffy);
+}
+
+console.log(greetFluffy());   // "Hello Fluffy Meowson"
+
+// Problem 2: a Timer that ticks 5 times, then stops itself
+class Timer {
+  constructor() {
+    this.tick = 0;
+    this.timerId = null;
+  }
+  start() {
+    this.timerId = setInterval(
+      function () {
+        console.log(this.tick++);
+        if (this.tick &gt; 4) this.stop();
+      }.bind(this),
+      1000
+    );
+  }
+  stop() {
+    clearInterval(this.timerId);
+  }
+}
+
+new Timer().start();   // logs 0 1 2 3 4, one per second, then stops</pre>
+        </div>
+      </section>
+
+      <script>
+      (function () {
+        // NOTE: this script runs in non-strict (sloppy) mode on purpose,
+        // so plain calls show the classic browser fallback: this = window.
+
+        var trace = {};
+
+        var cat = {
+          name: "Blue",
+          sing: function () {
+            trace.self = this;
+            var out = this.name + " sings";   // throws if this is undefined
+            trace.value = out;
+            return out;
+          }
+        };
+
+        var dog = { name: "Rex" };
+
+        // A genuine arrow-function method. Its `this` is inherited from
+        // this script's scope, where `this` is the window (sloppy IIFE).
+        var arrowCat = {
+          name: "Blue",
+          sing: () => {
+            trace.self = this;
+            var out = this.name + " sings";
+            trace.value = out;
+            return out;
+          }
+        };
+
+        function describeThis(t) {
+          if (t === cat) return 'the cat object  { name: "Blue", sing: f }';
+          if (t === dog) return 'the dog object  { name: "Rex" }';
+          if (t === arrowCat) return 'the arrowCat object';
+          if (t === window) return "window (the global object)";
+          if (t === undefined) return "undefined";
+          if (t === null) return "null";
+          return Object.prototype.toString.call(t);
+        }
+
+        function capture(fn) {
+          trace = {};
+          var t = trace;
+          try {
+            var v = fn();
+            return { ok: true, ran: ("self" in t), self: t.self, value: v };
+          } catch (e) {
+            return { ok: false, ran: ("self" in t), self: t.self, error: e.name + ": " + e.message };
+          }
+        }
+
+        var scenarios = {
+          dot: {
+            style: "cat.sing()",
+            rule: "Left of the dot wins: cat stands left of the dot, so this = cat.",
+            note: "",
+            exec: function (report) {
+              report(capture(function () { return cat.sing(); }));
+            }
+          },
+          detached: {
+            style: "const f = cat.sing; f()",
+            rule: "A plain call has no owner. In non-strict code this falls back to window, and window.name is an empty string here, so the name vanishes.",
+            note: "In strict mode, or if sing came from a class, this would be undefined and this.name would throw a TypeError instead.",
+            exec: function (report) {
+              report(capture(function () {
+                var f = cat.sing;   // detached copy, no memory of cat
+                return f();         // plain call
+              }));
+            }
+          },
+          call: {
+            style: "cat.sing.call(dog)",
+            rule: "call runs the function immediately and uses its first argument as this. You chose dog, so this = dog.",
+            note: "Any extra arguments after dog would be passed to sing one by one.",
+            exec: function (report) {
+              report(capture(function () { return cat.sing.call(dog); }));
+            }
+          },
+          apply: {
+            style: "cat.sing.apply(dog)",
+            rule: "apply works like call but takes extra arguments as one array. sing needs no arguments, so only this changes: this = dog.",
+            note: "Memory trick: apply takes an Array, call takes Commas.",
+            exec: function (report) {
+              report(capture(function () { return cat.sing.apply(dog); }));
+            }
+          },
+          bind: {
+            style: "const g = cat.sing.bind(dog); g()",
+            rule: "bind does not run anything. It returns a NEW function with this locked to dog forever, so even a plain call of g gets this = dog.",
+            note: "A bound function cannot be re-bound: later call, apply, or bind cannot change its this.",
+            exec: function (report) {
+              report(capture(function () {
+                var g = cat.sing.bind(dog);
+                return g();   // plain call, but this stays dog
+              }));
+            }
+          },
+          timer: {
+            style: "setTimeout(cat.sing, 0)",
+            rule: "The timer received the bare function with no memory of cat, and later called it plainly, so this = window. Fix: setTimeout(cat.sing.bind(cat), 0).",
+            note: "setTimeout also throws the return value away. The panel can show it only because sing records what it produced.",
+            exec: function (report) {
+              trace = {};
+              var t = trace;
+              setTimeout(cat.sing, 0);   // hand over the bare function
+              setTimeout(function () {
+                if ("value" in t) {
+                  report({ ok: true, ran: true, self: t.self, value: t.value, discarded: true });
+                } else {
+                  report({ ok: false, ran: ("self" in t), self: t.self, error: "sing threw before finishing (strict-mode this?)" });
+                }
+              }, 40);
+              return true;   // signal: result arrives later
+            }
+          },
+          arrow: {
+            style: "arrowCat.sing()   (sing is an arrow function)",
+            rule: "Arrow functions ignore the caller completely. this comes from where the arrow was WRITTEN (this page's script, where this is window), so even the dot call cannot make this = arrowCat.",
+            note: "call, apply, and bind cannot change an arrow's this either.",
+            exec: function (report) {
+              report(capture(function () { return arrowCat.sing(); }));
+            }
+          }
+        };
+
+        var panel = document.getElementById("this-result");
+        var rStyle = document.getElementById("this-r-style");
+        var rThis = document.getElementById("this-r-this");
+        var rValue = document.getElementById("this-r-value");
+        var rRule = document.getElementById("this-r-rule");
+        var rNote = document.getElementById("this-r-note");
+
+        function show(s, r) {
+          panel.style.display = "block";
+          rStyle.textContent = s.style;
+          rThis.textContent = r.ran ? describeThis(r.self) : "(sing never ran)";
+          if (r.ok) {
+            rValue.textContent = "returned " + JSON.stringify(r.value) +
+              (r.discarded ? "  (but setTimeout discarded it)" : "");
+            rValue.style.color = "var(--good)";
+          } else {
+            rValue.textContent = "threw " + r.error;
+            rValue.style.color = "var(--bad)";
+          }
+          rRule.textContent = "Rule: " + s.rule;
+          rNote.textContent = s.note || "";
+        }
+
+        function pending(s) {
+          panel.style.display = "block";
+          rStyle.textContent = s.style;
+          rThis.textContent = "waiting for the timer to fire...";
+          rValue.textContent = "";
+          rRule.textContent = "";
+          rNote.textContent = "";
+        }
+
+        var buttons = document.querySelectorAll("#this-widget [data-this-scenario]");
+        Array.prototype.forEach.call(buttons, function (btn) {
+          btn.addEventListener("click", function () {
+            var s = scenarios[btn.getAttribute("data-this-scenario")];
+            if (!s) return;
+            var later = s.exec(function (result) { show(s, result); });
+            if (later === true) pending(s);
+          });
+        });
+      })();
+      </script>
+    </main>
+  </div>
+</div>
+</body>
+</html>

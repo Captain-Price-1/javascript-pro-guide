@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Classes &amp; OOP Essentials · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">Classes &amp; OOP Essentials</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / Classes &amp; OOP Essentials</div>
+        <h1>Classes &amp; OOP Essentials</h1>
+        <p class="page-lede">How JavaScript classes bundle data and behaviour into one blueprint: constructors, instance methods, inheritance with <code>extends</code> and <code>super</code>, static members, and a production-style API wrapper class.</p>
+        <div class="chips"><span class="chip">class syntax</span><span class="chip">constructors</span><span class="chip">this</span><span class="chip">inheritance</span><span class="chip">super</span><span class="chip">static members</span></div>
+      </header>
+
+      <!-- ================================================== -->
+      <section class="topic" id="why-oop-exists" data-tags="oop,object oriented,class,instance,blueprint,encapsulation,why classes">
+        <h2>Why OOP and Classes Exist</h2>
+        <p class="lede">Object-oriented programming keeps data and the functions that work on that data together in one place.</p>
+        <p><strong>Object-oriented programming (OOP)</strong> is a way of organising code around objects. An <strong>object</strong> is a value that groups related data (called properties) with related functions (called methods). Without OOP, the data and the functions that use it live far apart, and every function must be given the data by hand.</p>
+        <p>Compare the two styles below. Both track a bank balance. The class version keeps the balance and the rules for changing it inside one unit.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Scattered data and functions">
+            <div class="code-block"><pre><code>let balance = 100;
+
+function deposit(bal, amt) {
+  return bal + amt;
+}
+
+// caller must remember to save the result,
+// and nothing stops bad values:
+balance = deposit(balance, -999);</code></pre></div>
+            <p>The data is a loose variable. Any code anywhere can set it to anything. The validation rules have no home.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Class bundles state and behaviour">
+            <div class="code-block"><pre><code>class BankAccount {
+  constructor(balance = 0) {
+    this.balance = balance;
+  }
+  deposit(amt) {
+    if (amt &gt; 0) this.balance += amt;
+  }
+}</code></pre></div>
+            <p>The balance lives inside the object. The only intended way to change it is through methods that enforce the rules.</p>
+          </div>
+        </div>
+
+        <p>A <strong>class</strong> is a blueprint. It describes what properties each object gets and what methods it responds to. An <strong>instance</strong> is one concrete object built from that blueprint with the <code>new</code> keyword. One class, many independent instances: each instance has its own copy of the data, but all instances share the same method code.</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg">
+            <!-- class box -->
+            <rect x="20" y="70" width="230" height="160" rx="10" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="135" y="98" text-anchor="middle" font-family="ui-monospace, monospace" font-size="14" fill="var(--accent)" font-weight="bold">class BankAccount</text>
+            <line x1="36" y1="110" x2="234" y2="110" stroke="var(--border)"/>
+            <text x="36" y="134" font-family="ui-monospace, monospace" font-size="12" fill="var(--text)">constructor(num, holder,</text>
+            <text x="36" y="150" font-family="ui-monospace, monospace" font-size="12" fill="var(--text)">            balance = 0)</text>
+            <text x="36" y="178" font-family="ui-monospace, monospace" font-size="12" fill="var(--muted)">deposit(amt)</text>
+            <text x="36" y="198" font-family="ui-monospace, monospace" font-size="12" fill="var(--muted)">withdraw(amt)</text>
+            <text x="135" y="252" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="var(--muted)">one blueprint</text>
+            <!-- arrows -->
+            <line x1="250" y1="120" x2="420" y2="55" stroke="var(--accent)" stroke-width="1.5"/>
+            <polygon points="420,55 408,55 413,64" fill="var(--accent)"/>
+            <line x1="250" y1="150" x2="420" y2="150" stroke="var(--accent)" stroke-width="1.5"/>
+            <polygon points="420,150 409,145 409,155" fill="var(--accent)"/>
+            <line x1="250" y1="180" x2="420" y2="245" stroke="var(--accent)" stroke-width="1.5"/>
+            <polygon points="420,245 408,245 413,236" fill="var(--accent)"/>
+            <text x="330" y="100" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="var(--accent)">new</text>
+            <!-- instance boxes -->
+            <rect x="425" y="20" width="255" height="70" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="440" y="44" font-family="ui-monospace, monospace" font-size="12" fill="var(--text)">acct1: holder "Aisha"</text>
+            <text x="440" y="64" font-family="ui-monospace, monospace" font-size="12" fill="var(--good)">balance: 150</text>
+            <rect x="425" y="115" width="255" height="70" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="440" y="139" font-family="ui-monospace, monospace" font-size="12" fill="var(--text)">acct2: holder "Ben"</text>
+            <text x="440" y="159" font-family="ui-monospace, monospace" font-size="12" fill="var(--good)">balance: 0</text>
+            <rect x="425" y="210" width="255" height="70" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="440" y="234" font-family="ui-monospace, monospace" font-size="12" fill="var(--text)">acct3: holder "Chloe"</text>
+            <text x="440" y="254" font-family="ui-monospace, monospace" font-size="12" fill="var(--good)">balance: 9200</text>
+          </svg>
+          <div class="diagram-caption">One class produces many instances. Each instance keeps its own property values; all instances share the same methods.</div>
+        </div>
+
+        <div class="callout info" data-title="Under the hood">
+          <p>Class syntax arrived in ES2015. Before that, developers used constructor functions and manual prototype wiring to get the same result. A class is mostly nicer syntax over that older prototype system, so everything you learn here maps onto prototypes underneath.</p>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="class-syntax-and-constructors" data-tags="class,constructor,new,this,validation,throw,Number.isFinite,triangle">
+        <h2>Class Syntax and the Constructor</h2>
+        <p class="lede">The constructor is a special method that runs once, automatically, every time you create an instance with <code>new</code>.</p>
+        <p>A class body goes inside <code>class Name { ... }</code>. Inside it, the method named <code>constructor</code> receives the arguments you pass to <code>new Name(...)</code> and sets up the new object. Inside the constructor (and inside every instance method), <code>this</code> refers to the instance being created or used. Note that methods in a class body are written without the <code>function</code> keyword and without commas between them.</p>
+        <p>The <code>triangle.js</code> example builds a right triangle from its two shorter sides <code>a</code> and <code>b</code>:</p>
+
+        <div class="code-block" data-label="triangle.js">
+<pre><code>class Triangle {
+  constructor(a, b) {
+    if (!Number.isFinite(a) || a &lt;= 0) throw new Error(`Invalid a: ${a}`);
+    if (!Number.isFinite(b) || b &lt;= 0) throw new Error(`Invalid b: ${b}`);
+
+    this.a = a;
+    this.b = b;
+  }
+  getArea() {
+    return (this.a * this.b) / 2;
+  }
+  getHypotenuse() {
+    return Math.sqrt(this.a ** 2 + this.b ** 2);
+  }
+  sayHi() {
+    return "HELLO FROM A TRIANGLE!!";
+  }
+}</code></pre>
+        </div>
+
+        <h3>What happens when you call new Triangle(3, 4)</h3>
+        <p>Four steps run in order:</p>
+        <p>1. JavaScript creates a fresh empty object and links it to <code>Triangle.prototype</code> (the shared home of the methods).<br>
+           2. It calls <code>constructor(3, 4)</code> with <code>this</code> set to that fresh object.<br>
+           3. The constructor stores the values: <code>this.a = 3</code> and <code>this.b = 4</code>.<br>
+           4. The finished object is returned and you can call its methods.</p>
+
+        <h3>Validate early, fail loudly</h3>
+        <p>The constructor is the single doorway into the class, so it is the best place to reject bad data. <code>Number.isFinite(a)</code> returns <code>true</code> only for real numbers: it rejects <code>NaN</code>, <code>Infinity</code>, strings, <code>undefined</code>, and <code>null</code>. Combined with <code>a &lt;= 0</code>, the guard blocks every value that cannot be a triangle side. <code>throw new Error(...)</code> stops the object from being created at all, which is far better than discovering a broken triangle later when <code>getArea()</code> returns <code>NaN</code>.</p>
+
+        <div class="callout tip" data-title="Guard in the constructor, trust everywhere else">
+          <p>If invalid instances can never be created, every method can assume the data is good. That removes repeated checks from <code>getArea</code>, <code>getHypotenuse</code>, and any future method.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: build a Triangle, then break one">
+<pre class="playground-src">class Triangle {
+  constructor(a, b) {
+    if (!Number.isFinite(a) || a &lt;= 0) throw new Error(`Invalid a: ${a}`);
+    if (!Number.isFinite(b) || b &lt;= 0) throw new Error(`Invalid b: ${b}`);
+    this.a = a;
+    this.b = b;
+  }
+  getArea() { return (this.a * this.b) / 2; }
+  getHypotenuse() { return Math.sqrt(this.a ** 2 + this.b ** 2); }
+}
+
+const t = new Triangle(3, 4);
+console.log("area:", t.getArea());             // 6
+console.log("hypotenuse:", t.getHypotenuse()); // 5
+
+// Now try invalid input. Change -3 to "3" or NaN and rerun.
+try {
+  const bad = new Triangle(-3, 4);
+} catch (err) {
+  console.log("constructor rejected it:", err.message);
+}</pre>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="instance-methods-and-state" data-tags="instance,methods,state,this,bank account,deposit,withdraw,validation,mutation">
+        <h2>Instance Methods and State: BankAccount</h2>
+        <p class="lede">Instance methods read and change the object's own properties through <code>this</code>, and they are where your business rules live.</p>
+        <p><strong>State</strong> means the current property values of an instance. An <strong>instance method</strong> is a function defined in the class body that every instance can call. When you write <code>acct.deposit(50)</code>, JavaScript runs <code>deposit</code> with <code>this</code> pointing at <code>acct</code>, so <code>this.balance</code> means "the balance of this particular account".</p>
+
+        <div class="code-block" data-label="bankAccount.js">
+<pre><code>class BankAccount {
+  constructor(accountNumber, accountHolder, balance = 0) {
+    this.accountHolder = accountHolder;
+    this.accountNumber = accountNumber;
+    this.balance = balance;
+  }
+
+  deposit(amt) {
+    if (amt &gt; 0) {
+      this.balance += amt;
+      console.log(`You deposited $${amt}.  New balance is: $${this.balance}`);
+    } else {
+      console.log("Can't deposit a negative amount");
+    }
+  }
+
+  withdraw(amt) {
+    if (amt &gt; this.balance) {
+      console.log("You can't withdraw that much!");
+    } else {
+      this.balance -= amt;
+      console.log(`You withdrew $${amt}.  New balance is: $${this.balance}`);
+    }
+  }
+}</code></pre>
+        </div>
+
+        <p>Three details worth noticing:</p>
+        <p>1. <code>balance = 0</code> in the constructor is a <strong>default parameter</strong>: if the caller does not pass a balance, the account starts at zero.<br>
+           2. <code>deposit</code> has two branches. The <code>amt &gt; 0</code> branch mutates state (<code>this.balance += amt</code>); the <code>else</code> branch rejects the change and only prints a message. Because the check is <code>amt &gt; 0</code>, a deposit of exactly <code>0</code> also lands in the rejection branch.<br>
+           3. <code>withdraw</code> checks <code>amt &gt; this.balance</code> first, so you cannot overdraw the account. Only when the check fails does it subtract.</p>
+
+        <div class="code-block" data-label="using BankAccount">
+<pre><code>const acct = new BankAccount("SLK-001", "Aisha", 100);
+acct.deposit(50);
+acct.withdraw(500);
+acct.deposit(-20);</code></pre>
+        </div>
+        <div class="output-block">You deposited $50.  New balance is: $150
+You can't withdraw that much!
+Can't deposit a negative amount</div>
+
+        <h3>A hidden bug: withdraw accepts negative amounts</h3>
+        <p><code>withdraw(-50)</code> passes the guard, because <code>-50 &gt; this.balance</code> is false. The method then runs <code>this.balance -= -50</code>, which adds 50 dollars. Free money. The lesson: validate every input, not only the case you first thought of.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ As written">
+            <div class="code-block"><pre><code>withdraw(amt) {
+  if (amt &gt; this.balance) {
+    console.log("You can't withdraw that much!");
+  } else {
+    this.balance -= amt; // -50 adds money!
+  }
+}</code></pre></div>
+            <p>Only the overdraw case is checked. Negative and non-number inputs slip through.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Hardened">
+            <div class="code-block"><pre><code>withdraw(amt) {
+  if (!Number.isFinite(amt) || amt &lt;= 0) {
+    console.log("Invalid withdrawal amount");
+  } else if (amt &gt; this.balance) {
+    console.log("You can't withdraw that much!");
+  } else {
+    this.balance -= amt;
+  }
+}</code></pre></div>
+            <p>Reject bad input first, then check business rules, then mutate state.</p>
+          </div>
+        </div>
+
+        <div class="widget">
+          <h3 class="widget-title">BankAccount Simulator</h3>
+          <p class="note">This runs the exact <code>bankAccount.js</code> logic above. Every click calls a real method on one live instance. Watch which branch runs. Then try a custom withdraw of <strong>-50</strong> to trigger the negative-withdraw bug yourself.</p>
+          <div id="oop-panel" style="display:flex;flex-wrap:wrap;gap:18px;margin:12px 0;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-family:ui-monospace,monospace;font-size:13px;">
+            <span>accountHolder: <strong id="oop-holder"></strong></span>
+            <span>accountNumber: <strong id="oop-number"></strong></span>
+            <span>balance: <strong id="oop-balance" style="color:var(--good);"></strong></span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;">
+            <button type="button" id="oop-dep-50">deposit(50)</button>
+            <button type="button" id="oop-dep-200">deposit(200)</button>
+            <button type="button" id="oop-dep-neg">deposit(-20)</button>
+            <button type="button" id="oop-wd-50">withdraw(50)</button>
+            <button type="button" id="oop-wd-9999">withdraw(9999)</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;">
+            <input id="oop-amount" type="number" step="any" placeholder="custom amount" style="padding:5px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:var(--text);font-size:13px;width:140px;">
+            <button type="button" id="oop-dep-custom" class="primary">deposit(amount)</button>
+            <button type="button" id="oop-wd-custom" class="primary">withdraw(amount)</button>
+            <button type="button" id="oop-reset">reset account</button>
+          </div>
+          <div id="oop-log" style="border:1px solid var(--border);border-radius:8px;background:var(--surface-2);padding:10px 12px;max-height:230px;overflow-y:auto;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.6;"></div>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: with the original code, what does <code>acct.withdraw(-50)</code> do when the balance is 100?</summary>
+          <div class="reveal-body"><p>The guard asks whether <code>-50 &gt; 100</code>. That is false, so execution falls into the <code>else</code> branch and runs <code>this.balance -= -50</code>. Subtracting a negative number adds it, so the balance becomes 150 and the method even prints a success message. The fix is to reject amounts that are not finite positive numbers before checking the balance.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="inheritance-with-extends" data-tags="inheritance,extends,subclass,override,instanceof,shy triangle,prototype chain">
+        <h2>Inheritance with extends</h2>
+        <p class="lede">A subclass reuses everything from its parent class and only writes down what is new or different.</p>
+        <p><strong>Inheritance</strong> lets one class build on another. The keyword <code>extends</code> declares the relationship: <code>class ShyTriangle extends Triangle</code> means every <code>ShyTriangle</code> is also a <code>Triangle</code>. The subclass automatically gets the parent's constructor, properties, and methods, and it can add new methods or replace inherited ones (called <strong>overriding</strong>).</p>
+
+        <div class="code-block" data-label="triangle.js (continued)">
+<pre><code>class ShyTriangle extends Triangle {
+  describe() {
+    return "(runs and hides)";
+  }
+
+  beShy() {
+    return "I AM SHY!!!";
+  }
+}</code></pre>
+        </div>
+
+        <p>Notice what <code>ShyTriangle</code> does not contain: no constructor, no <code>getArea</code>, no <code>getHypotenuse</code>, no <code>sayHi</code>. It inherits all of them. When you call a method on an instance, JavaScript looks for it on the instance's own class first; if it is not there, it climbs to the parent class, then the grandparent, and so on. This lookup path is the <strong>prototype chain</strong>.</p>
+        <p>Because <code>ShyTriangle</code> defines no constructor, JavaScript inserts an invisible default one that simply forwards all arguments to the parent: <code>constructor(...args) { super(...args); }</code>. So <code>new ShyTriangle(-3, 4)</code> still hits the parent's validation and throws.</p>
+
+        <div class="playground" data-title="Try it: inherited, new, and checked with instanceof">
+<pre class="playground-src">class Triangle {
+  constructor(a, b) {
+    this.a = a;
+    this.b = b;
+  }
+  getArea() { return (this.a * this.b) / 2; }
+  getHypotenuse() { return Math.sqrt(this.a ** 2 + this.b ** 2); }
+  sayHi() { return "HELLO FROM A TRIANGLE!!"; }
+}
+
+class ShyTriangle extends Triangle {
+  describe() { return "(runs and hides)"; }
+  beShy() { return "I AM SHY!!!"; }
+}
+
+const shy = new ShyTriangle(3, 4);
+console.log(shy.getArea());      // 6, inherited from Triangle
+console.log(shy.sayHi());        // inherited too
+console.log(shy.beShy());        // defined on ShyTriangle
+console.log(shy.describe());     // ShyTriangle's own version
+
+console.log(shy instanceof ShyTriangle); // true
+console.log(shy instanceof Triangle);    // also true</pre>
+        </div>
+
+        <div class="callout info" data-title="instanceof walks the chain">
+          <p><code>x instanceof C</code> returns <code>true</code> if class <code>C</code> appears anywhere in the prototype chain of <code>x</code>. That is why a <code>ShyTriangle</code> instance is an instance of both <code>ShyTriangle</code> and <code>Triangle</code>.</p>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="super-and-constructor-chains" data-tags="super,extends,constructor chain,multi-level inheritance,color triangle,mood,this before super">
+        <h2>super and Multi-Level Constructor Chains</h2>
+        <p class="lede">When a subclass defines its own constructor, it must call <code>super(...)</code> to run the parent's constructor before it can touch <code>this</code>.</p>
+        <p><code>super(...)</code> inside a constructor means "call my parent class's constructor now, with these arguments". The parent sets up its share of the properties, then control returns and the subclass adds its own. The <code>super.js</code> example chains three levels:</p>
+
+        <div class="code-block" data-label="super.js">
+<pre><code>class Triangle {
+  constructor(a, b) {
+    this.a = a;
+    this.b = b;
+  }
+  getArea() {
+    return (this.a * this.b) / 2;
+  }
+  getHypotenuse() {
+    return Math.sqrt(this.a ** 2 + this.b ** 2);
+  }
+  describe() {
+    return `Area is ${this.getArea()}.`;
+  }
+}
+
+class ColorTriangle extends Triangle {
+  constructor(a, b, color) {
+    super(a, b);          // Triangle's constructor sets this.a, this.b
+    this.color = color;   // then we add our own property
+  }
+}
+
+class ColorMoodTriangle extends ColorTriangle {
+  constructor(a, b, color, mood) {
+    super(a, b, color);   // ColorTriangle's constructor (which calls super again)
+    this.mood = mood;
+  }
+}</code></pre>
+        </div>
+
+        <p>Follow <code>new ColorMoodTriangle(3, 4, "purple", "happy")</code> step by step:</p>
+        <p>1. <code>ColorMoodTriangle</code>'s constructor starts and immediately calls <code>super(3, 4, "purple")</code>.<br>
+           2. <code>ColorTriangle</code>'s constructor starts and immediately calls <code>super(3, 4)</code>.<br>
+           3. <code>Triangle</code>'s constructor runs: <code>this.a = 3</code>, <code>this.b = 4</code>. It finishes.<br>
+           4. Back in <code>ColorTriangle</code>: <code>this.color = "purple"</code>. It finishes.<br>
+           5. Back in <code>ColorMoodTriangle</code>: <code>this.mood = "happy"</code>. The instance is complete with all four properties.</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg">
+            <!-- boxes -->
+            <rect x="15" y="60" width="210" height="90" rx="10" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+            <text x="120" y="88" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="var(--accent)" font-weight="bold">ColorMoodTriangle</text>
+            <text x="120" y="112" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="var(--text)">constructor(a,b,color,mood)</text>
+            <text x="120" y="132" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="var(--muted)">this.mood = mood</text>
+
+            <rect x="255" y="60" width="200" height="90" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="355" y="88" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="var(--text)" font-weight="bold">ColorTriangle</text>
+            <text x="355" y="112" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="var(--text)">constructor(a,b,color)</text>
+            <text x="355" y="132" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="var(--muted)">this.color = color</text>
+
+            <rect x="485" y="60" width="200" height="90" rx="10" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="585" y="88" text-anchor="middle" font-family="ui-monospace, monospace" font-size="13" fill="var(--text)" font-weight="bold">Triangle</text>
+            <text x="585" y="112" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="var(--text)">constructor(a,b)</text>
+            <text x="585" y="132" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="var(--muted)">this.a = a; this.b = b</text>
+
+            <!-- super arrows (upwards along chain) -->
+            <line x1="225" y1="90" x2="255" y2="90" stroke="var(--accent)" stroke-width="1.5"/>
+            <polygon points="255,90 244,85 244,95" fill="var(--accent)"/>
+            <text x="240" y="52" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="var(--accent)">super(a,b,color)</text>
+
+            <line x1="455" y1="90" x2="485" y2="90" stroke="var(--accent)" stroke-width="1.5"/>
+            <polygon points="485,90 474,85 474,95" fill="var(--accent)"/>
+            <text x="470" y="52" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="var(--accent)">super(a,b)</text>
+
+            <!-- method lookup note -->
+            <line x1="120" y1="150" x2="120" y2="210" stroke="var(--info)" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <line x1="120" y1="210" x2="585" y2="210" stroke="var(--info)" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <line x1="585" y1="210" x2="585" y2="150" stroke="var(--info)" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <polygon points="585,150 580,161 590,161" fill="var(--info)"/>
+            <text x="352" y="232" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="var(--info)">t.describe() not found locally: lookup climbs the chain to Triangle</text>
+            <text x="352" y="270" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="var(--muted)">new ColorMoodTriangle(3,4,"purple","happy").describe() → "Area is 6."</text>
+          </svg>
+          <div class="diagram-caption">Each constructor delegates upward with <code>super(...)</code>. Method calls travel the same chain in reverse: <code>describe()</code> is only defined on <code>Triangle</code>, yet every subclass instance can call it.</div>
+        </div>
+
+        <p>Method inheritance still works across all three levels. A <code>ColorMoodTriangle</code> has no <code>describe</code> of its own, so <code>describe()</code> is found on <code>Triangle</code>, and inside it <code>this.getArea()</code> still uses the instance's own <code>a</code> and <code>b</code>.</p>
+
+        <div class="callout danger" data-title="this before super() throws">
+          <p>In a subclass constructor, using <code>this</code> before calling <code>super()</code> throws a <code>ReferenceError</code> ("must call super constructor before accessing 'this'"). The object literally does not exist for the subclass until the parent constructor has run. Rule of thumb: <code>super(...)</code> is the first line of any subclass constructor.</p>
+        </div>
+
+        <div class="callout info" data-title="super.method() also exists">
+          <p>Besides <code>super(...)</code> in constructors, an overriding method can call the parent's version with <code>super.methodName()</code>. For example, an overriding <code>describe()</code> could return <code>super.describe() + " And it is purple."</code> to extend rather than replace the parent behaviour.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what does <code>new ColorMoodTriangle(3, 4, "purple", "happy").describe()</code> return, and why does it work at all?</summary>
+          <div class="reveal-body"><p>It returns <code>"Area is 6."</code>. <code>describe</code> is not defined on <code>ColorMoodTriangle</code> or <code>ColorTriangle</code>, so the lookup climbs the prototype chain and finds it on <code>Triangle</code>. Inside it, <code>this</code> is still the <code>ColorMoodTriangle</code> instance, so <code>this.getArea()</code> computes <code>(3 * 4) / 2 = 6</code>.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="static-properties-and-this" data-tags="static,static property,static method,this,class member,cat,species">
+        <h2>Static Members: Living on the Class, Not the Instance</h2>
+        <p class="lede">A <code>static</code> property or method belongs to the class itself, so you call it as <code>Cat.something</code>, never as <code>myCat.something</code>.</p>
+        <p>Everything so far has been an <strong>instance member</strong>: created per object, accessed through an instance. Adding the keyword <code>static</code> flips that. A <strong>static member</strong> is attached to the class object itself. There is exactly one copy, shared by the whole program, and instances do not see it.</p>
+
+        <div class="code-block" data-label="static_cat.js">
+<pre><code>class Cat {
+  constructor(name, breed) {
+    this.name = name;
+    this.breed = breed;
+  }
+
+  static meow() {
+    console.log("THIS IS: ", this);
+  }
+
+  static species = "felis catus";
+}</code></pre>
+        </div>
+
+        <div class="code-block" data-label="who owns what">
+<pre><code>const blue = new Cat("Blue", "Scottish Fold");
+
+console.log(Cat.species);   // "felis catus"  (on the class)
+console.log(blue.species);  // undefined      (NOT on the instance)
+
+Cat.meow();                 // works: logs the class itself
+blue.meow();                // TypeError: blue.meow is not a function</code></pre>
+        </div>
+        <div class="output-block">felis catus
+undefined
+THIS IS:  [class Cat]
+Uncaught TypeError: blue.meow is not a function</div>
+
+        <h3>What this means inside a static method</h3>
+        <p>The rule is simple and worth memorising:</p>
+        <p>In an <strong>instance method</strong>, <code>this</code> is the instance the method was called on.<br>
+           In a <strong>static method</strong>, <code>this</code> is the class itself.</p>
+        <p>That is exactly what <code>static meow()</code> demonstrates: it logs <code>this</code>, and the output is the <code>Cat</code> class, not a cat object. This also means a static method can read other static members through <code>this</code>, for example <code>this.species</code> inside <code>meow</code> would give <code>"felis catus"</code>.</p>
+        <p><code>static species = "felis catus"</code> is a <strong>static property</strong> (also called a static class field). It suits facts that are the same for every instance: every cat is the species felis catus, so storing one shared value on the class is cheaper and clearer than copying it onto every cat.</p>
+
+        <div class="callout warn" data-title="Common trap">
+          <p>Reading a static member through an instance does not throw; it quietly gives <code>undefined</code> (for properties) or a <code>TypeError</code> only when you try to call a missing method. If a value you expected is <code>undefined</code>, check whether it is static and you accessed it on an instance.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: inside <code>static meow()</code>, what does <code>this</code> refer to, and inside the instance method <code>meow()</code> of another class?</summary>
+          <div class="reveal-body"><p>In a static method, <code>this</code> refers to the class itself (here, <code>Cat</code>), because you call it as <code>Cat.meow()</code>. In a normal instance method, <code>this</code> refers to the specific instance the method was called on, because you call it as <code>blue.meow()</code>. The value of <code>this</code> follows what is left of the dot at the call site.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="static-factory-methods" data-tags="static method,factory,utility,registerStray,new Cat,Math.random,helper">
+        <h2>Static Methods as Factories and Utilities</h2>
+        <p class="lede">The most common real-world use of static methods is building or helping with instances, without needing an instance first.</p>
+        <p>Why would a method not want instance data? Two big cases: <strong>utility functions</strong> (pure calculations that only depend on their arguments, like <code>Math.max</code>) and <strong>factory methods</strong> (methods that create and return new instances in a specific way). A factory cannot be an instance method, because you do not have an instance yet: that is the whole point.</p>
+
+        <div class="code-block" data-label="static_methods_cat.js">
+<pre><code>class Cat {
+  constructor(name, breed) {
+    this.name = name;
+    this.breed = breed;
+  }
+
+  static registerStray() {
+    const names = [
+      "Muffin",
+      "Biscuit",
+      "Sleepy",
+      "Dodo",
+      "Princess Butterface",
+    ];
+    const name = choice(names);
+    return new Cat(name, "unknown");
+  }
+
+  meow() {
+    return `${this.name} says meow`;
+  }
+}
+
+function choice(arr) {
+  const randIdx = Math.floor(Math.random() * arr.length);
+  return arr[randIdx];
+}</code></pre>
+        </div>
+
+        <p>Read <code>registerStray</code> as a story. A stray cat arrives at the shelter. Nobody knows its name or breed, so the shelter cannot call <code>new Cat(name, breed)</code> in the usual way. Instead, <code>Cat.registerStray()</code> picks a random name from a list (using the small <code>choice</code> helper, which returns a random element of an array via <code>Math.floor(Math.random() * arr.length)</code>) and returns <code>new Cat(name, "unknown")</code>. The class offers two doors for creating cats: the normal constructor for known cats, and the static factory for strays.</p>
+        <p>Note how the two kinds of methods coexist in one class. <code>registerStray</code> is static (no instance data needed, it creates the instance). <code>meow</code> is an instance method (it needs <code>this.name</code>, which only exists on an instance).</p>
+
+        <div class="playground" data-title="Try it: register a few strays">
+<pre class="playground-src">class Cat {
+  constructor(name, breed) {
+    this.name = name;
+    this.breed = breed;
+  }
+  static registerStray() {
+    const names = ["Muffin", "Biscuit", "Sleepy", "Dodo", "Princess Butterface"];
+    const name = choice(names);
+    return new Cat(name, "unknown");
+  }
+  meow() {
+    return `${this.name} says meow`;
+  }
+}
+
+function choice(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// The factory creates instances without you knowing the name:
+const stray1 = Cat.registerStray();
+const stray2 = Cat.registerStray();
+console.log(stray1.meow());   // random name, e.g. "Dodo says meow"
+console.log(stray2.meow());
+console.log(stray1 instanceof Cat);  // true: real Cat instances</pre>
+        </div>
+
+        <div class="callout tip" data-title="You already use static factories">
+          <p>The standard library is full of this pattern: <code>Array.from(...)</code>, <code>Object.keys(...)</code>, <code>Promise.resolve(...)</code>, and <code>Date.now()</code> are all static methods. None of them need an existing instance to do their job.</p>
+        </div>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="api-wrapper-class" data-tags="api,wrapper,fetch,static class,token,request,URLSearchParams,resp.ok,error handling,react">
+        <h2>A Real-World Pattern: The Static API Wrapper Class</h2>
+        <p class="lede">A static class can collect every API call of a frontend app in one file, so the rest of the app never touches <code>fetch</code> directly.</p>
+        <p>The <code>api.js</code> file comes from a real React job-board project. The design goal is written in its comment: no frontend-specific code in this class, and no API-aware code anywhere else in the frontend. The class is never instantiated. Everything on it is static, because there is only one API and one shared login token, so per-instance state would add nothing.</p>
+
+        <div class="code-block" data-label="api.js (core)">
+<pre><code>const BASE_URL = process.env.REACT_APP_BASE_URL || "http://localhost:3001";
+
+class JobFinderAPI {
+  // the token for interacting with the API is stored here.
+  static token;
+
+  static async request(endpoint, data = {}, method = "GET") {
+    const url = new URL(`${BASE_URL}/${endpoint}`);
+    const headers = {
+      authorization: `Bearer ${this.token}`,
+      "content-type": "application/json",
+    };
+
+    url.search = method === "GET" ? new URLSearchParams(data).toString() : "";
+
+    // body cannot exist on a GET request
+    const body = method !== "GET" ? JSON.stringify(data) : undefined;
+
+    const resp = await fetch(url, { method, body, headers });
+
+    // fetch does NOT throw on HTTP errors: dig into the response
+    if (!resp.ok) {
+      console.error("API Error:", resp.statusText, resp.status);
+      const { error } = await resp.json();
+      throw Array.isArray(error) ? error : [error];
+    }
+
+    return await resp.json();
+  }
+}</code></pre>
+        </div>
+
+        <h3>How request() works, line by line</h3>
+        <p>1. <code>BASE_URL</code> reads <code>process.env.REACT_APP_BASE_URL</code>, a build-time environment variable, and falls back to <code>http://localhost:3001</code> for local development.<br>
+           2. <code>static token;</code> declares a static field with no value (so it starts as <code>undefined</code>). After login, the app assigns <code>JobFinderAPI.token = "..."</code> once, and every later request automatically sends it in the <code>authorization: Bearer ...</code> header. This is exactly the "one shared value on the class" pattern from the static topic.<br>
+           3. For GET requests, the data object becomes a query string through <code>new URLSearchParams(data).toString()</code> (for example <code>{ title: "engineer" }</code> becomes <code>?title=engineer</code>).<br>
+           4. For non-GET requests, the data becomes a JSON body instead. The body is set to <code>undefined</code> on GET because the Fetch API rejects a GET request that has a body.<br>
+           5. <code>fetch</code> only rejects on network failure. An HTTP 404 or 500 still resolves normally, so the code must check <code>resp.ok</code> (true for status 200-299) itself. On failure it pulls the <code>error</code> field out of the JSON and throws it, always normalised to an array so callers can treat every error the same way.</p>
+
+        <div class="callout warn" data-title="Bug in the original file">
+          <p>The original course file wrote <code>Bearer ${Api.token}</code>, but the class is named <code>JobFinderAPI</code>, not <code>Api</code>. The first request would crash with <code>ReferenceError: Api is not defined</code>. The version above fixes it with <code>this.token</code>: inside a static method, <code>this</code> is the class, so it keeps working even if the class is renamed again.</p>
+        </div>
+
+        <h3>Route methods: one thin static method per endpoint</h3>
+        <p>Every endpoint gets a small named method that calls <code>this.request(...)</code> and unwraps the interesting part of the response. Because these are static methods, <code>this</code> is the class, so <code>this.request</code> finds the static <code>request</code> method.</p>
+
+        <div class="code-block" data-label="api.js (routes)">
+<pre><code>  /** Get details on a company by handle. */
+  static async getCompany(handle) {
+    let res = await this.request(`companies/${handle}`);
+    return res.company;
+  }
+
+  /** Get list of jobs (filtered by title if not undefined) */
+  static async getJobs(title) {
+    let res = await this.request("jobs", { title });
+    return res.jobs;
+  }
+
+  /** Apply to a job */
+  static async applyToJob(username, id) {
+    await this.request(`users/${username}/jobs/${id}`, {}, "POST");
+  }
+
+  /** Get token for login from username, password. */
+  static async login(data) {
+    let res = await this.request(`auth/token`, data, "POST");
+    return res.token;
+  }
+
+  /** Save user profile page. */
+  static async saveProfile(username, data) {
+    let res = await this.request(`users/${username}`, data, "PATCH");
+    return res.user;
+  }</code></pre>
+        </div>
+
+        <p>The full file also has <code>getCurrentUser(username)</code>, <code>getCompanies(nameLike)</code>, and <code>signup(data)</code>, all following the same shape. Notice the HTTP verbs: GET for reading, POST for creating (login, signup, job application), PATCH for partial updates (saving a profile). The rest of the app now writes <code>const jobs = await JobFinderAPI.getJobs("engineer")</code> and never needs to know about URLs, headers, tokens, or error formats.</p>
+
+        <div class="callout tip" data-title="Why this pattern earns its place">
+          <p>One file owns the base URL, the auth header, the query-string rules, and the error handling. Change the API version or the error format, and you edit one method (<code>request</code>) instead of fifty components. This is the same "single doorway" idea as constructor validation, applied to network access.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: the server returns HTTP 500. Does <code>fetch</code> throw? What does this class do about it?</summary>
+          <div class="reveal-body"><p>No. <code>fetch</code> only rejects on network problems (no connection, DNS failure, CORS block). An HTTP 500 resolves normally with <code>resp.ok === false</code>. That is why <code>request</code> checks <code>if (!resp.ok)</code>, logs the status, extracts the <code>error</code> field from the JSON body, and throws it as an array. Without that check, the code would try to use an error page as real data.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================== -->
+      <section class="topic" id="choosing-instance-vs-static" data-tags="instance vs static,design,decision,summary,when to use,checklist">
+        <h2>Choosing Between Instance and Static Members</h2>
+        <p class="lede">One question decides it: does this member need the data of one particular object?</p>
+        <p>Everything in this module reduces to a short decision rule. Ask: "does this code need <code>this.someProperty</code> of a single specific instance?"</p>
+        <p><strong>Yes, it needs per-object data:</strong> make it an instance member. <code>deposit</code> and <code>withdraw</code> need one account's <code>balance</code>. <code>getArea</code> needs one triangle's <code>a</code> and <code>b</code>. <code>meow</code> needs one cat's <code>name</code>.</p>
+        <p><strong>No, it works without any instance:</strong> make it static. <code>Cat.species</code> is the same for every cat. <code>Cat.registerStray()</code> creates the instance itself. <code>JobFinderAPI.token</code> and <code>JobFinderAPI.request</code> serve the whole app with one shared value and one shared behaviour.</p>
+        <p>A quick reference table, using only classes from this module:</p>
+
+        <div class="code-block" data-label="cheat sheet">
+<pre><code>// INSTANCE members: per-object state and behaviour
+acct.balance                 // property, different for every account
+acct.deposit(50)             // method, mutates THIS account
+triangle.getArea()           // method, reads THIS triangle's sides
+cat.meow()                   // method, uses THIS cat's name
+
+// STATIC members: one shared copy on the class
+Cat.species                  // shared constant fact
+Cat.registerStray()          // factory: creates instances
+JobFinderAPI.token           // one shared credential
+JobFinderAPI.getJobs("dev")  // utility: no instance ever exists</code></pre>
+        </div>
+
+        <div class="callout info" data-title="And this follows the dot">
+          <p>The value of <code>this</code> is decided at the call site by what stands left of the dot. <code>acct.deposit(50)</code>: <code>this</code> is <code>acct</code>. <code>Cat.registerStray()</code>: <code>this</code> is <code>Cat</code>. Keep that one sentence in mind and both halves of this module stay consistent.</p>
+        </div>
+      </section>
+
+      <script>
+      (function () {
+        "use strict";
+
+        // The exact logic from bankAccount.js, returning log info
+        // instead of calling console.log, so the widget can render it.
+        class BankAccount {
+          constructor(accountNumber, accountHolder, balance = 0) {
+            this.accountHolder = accountHolder;
+            this.accountNumber = accountNumber;
+            this.balance = balance;
+          }
+          deposit(amt) {
+            if (amt > 0) {
+              this.balance += amt;
+              return { branch: "if (amt > 0), valid deposit", msg: "You deposited $" + amt + ". New balance is: $" + this.balance, ok: true };
+            }
+            return { branch: "else, rejected", msg: "Can't deposit a negative amount", ok: false };
+          }
+          withdraw(amt) {
+            if (amt > this.balance) {
+              return { branch: "if (amt > this.balance), overdraw blocked", msg: "You can't withdraw that much!", ok: false };
+            }
+            this.balance -= amt;
+            return { branch: "else, withdrawal allowed", msg: "You withdrew $" + amt + ". New balance is: $" + this.balance, ok: true };
+          }
+        }
+
+        var holderEl = document.getElementById("oop-holder");
+        var numberEl = document.getElementById("oop-number");
+        var balanceEl = document.getElementById("oop-balance");
+        var logEl = document.getElementById("oop-log");
+        var amountInput = document.getElementById("oop-amount");
+        if (!holderEl || !logEl) return;
+
+        var acct = new BankAccount("SLK-001", "Aisha", 100);
+
+        function render() {
+          holderEl.textContent = '"' + acct.accountHolder + '"';
+          numberEl.textContent = '"' + acct.accountNumber + '"';
+          balanceEl.textContent = "$" + acct.balance;
+        }
+
+        function addLine(text, color, bold) {
+          var line = document.createElement("div");
+          line.textContent = text;
+          if (color) line.style.color = color;
+          if (bold) line.style.fontWeight = "600";
+          logEl.appendChild(line);
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function run(methodName, amt) {
+          var before = acct.balance;
+          var result = acct[methodName](amt);
+          var after = acct.balance;
+
+          addLine("→ acct." + methodName + "(" + amt + ")", "var(--accent)", true);
+          addLine("  branch: " + result.branch, result.ok ? "var(--good)" : "var(--bad)");
+          if (after === before) {
+            addLine("  balance unchanged: $" + before, "var(--muted)");
+          } else {
+            addLine("  balance: $" + before + " → $" + after, "var(--text)");
+          }
+          addLine("  log: " + result.msg, "var(--muted)");
+          if (methodName === "withdraw" && after > before) {
+            addLine("  ⚠ BUG: withdraw(" + amt + ") INCREASED the balance. -" + Math.abs(amt) + " > balance is false, so the else branch ran this.balance -= " + amt + ".", "var(--warn, var(--bad))", true);
+          }
+          render();
+        }
+
+        function runCustom(methodName) {
+          var amt = parseFloat(amountInput.value);
+          if (!Number.isFinite(amt)) {
+            addLine("→ acct." + methodName + "(?)", "var(--accent)", true);
+            addLine("  Enter a number in the custom amount box first.", "var(--bad)");
+            return;
+          }
+          run(methodName, amt);
+        }
+
+        document.getElementById("oop-dep-50").addEventListener("click", function () { run("deposit", 50); });
+        document.getElementById("oop-dep-200").addEventListener("click", function () { run("deposit", 200); });
+        document.getElementById("oop-dep-neg").addEventListener("click", function () { run("deposit", -20); });
+        document.getElementById("oop-wd-50").addEventListener("click", function () { run("withdraw", 50); });
+        document.getElementById("oop-wd-9999").addEventListener("click", function () { run("withdraw", 9999); });
+        document.getElementById("oop-dep-custom").addEventListener("click", function () { runCustom("deposit"); });
+        document.getElementById("oop-wd-custom").addEventListener("click", function () { runCustom("withdraw"); });
+        document.getElementById("oop-reset").addEventListener("click", function () {
+          acct = new BankAccount("SLK-001", "Aisha", 100);
+          logEl.textContent = "";
+          addLine('new BankAccount("SLK-001", "Aisha", 100): fresh instance created.', "var(--muted)");
+          render();
+        });
+
+        render();
+        addLine('new BankAccount("SLK-001", "Aisha", 100): constructor ran, this.balance = 100.', "var(--muted)");
+      })();
+      </script>
+    </main>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebSockets · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">WebSockets</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / WebSockets</div>
+        <h1>WebSockets</h1>
+        <p class="page-lede">The WebSocket API gives the browser a persistent, two-way line to a server, so both sides can send messages at any moment. This chapter covers why plain HTTP is not enough for real-time apps, how the WebSocket handshake works, the full browser API, and a minimal chat client and server.</p>
+        <div class="chips"><span class="chip">real-time</span><span class="chip">ws:// and wss://</span><span class="chip">full-duplex</span><span class="chip">open / message / close</span><span class="chip">chat app</span></div>
+      </header>
+
+      <!-- ================================================================ -->
+      <section class="topic" id="why-http-polling-hurts" data-tags="http,polling,short polling,long polling,request response,real-time,latency">
+        <h2>The Problem: HTTP Only Answers, It Never Calls You</h2>
+        <p class="lede">Plain HTTP is request-response: the client must ask first, so the server has no way to push news to the browser on its own.</p>
+
+        <div class="callout info" data-title="From the course notes">
+          <p>The course notes for this module say three things: the WebSocket API enables real-time communication between a client and a server, there is also a WebRTC API for real-time audio, video and data, and the course project is a chat application built with WebSockets. Everything else in this chapter is standard background knowledge that fills in the details.</p>
+        </div>
+
+        <p>Every normal HTTP exchange works the same way. The client (your browser) opens a connection, sends a request, the server sends back one response, and the exchange is over. The server cannot start a conversation. If a new chat message arrives on the server one second after your last request, the server just holds it. Your browser will not see it until it asks again.</p>
+
+        <h3>Short polling</h3>
+        <p><strong>Polling</strong> means asking the server again and again on a timer. With <strong>short polling</strong> the client sends a request every few seconds: "anything new?". Most answers are empty. This wastes bandwidth and server work, because each request carries full HTTP headers and often returns nothing. It is also slow: if you poll every 5 seconds, a message can sit on the server for up to 5 seconds before you see it.</p>
+
+        <div class="code-block" data-label="short-polling.js">
+<pre><code>// Short polling: ask every 3 seconds, even when there is nothing new.
+setInterval(async () =&gt; {
+  const res = await fetch("/api/new-messages");
+  const messages = await res.json();
+  if (messages.length &gt; 0) {
+    render(messages);
+  }
+  // Most of the time: messages.length === 0. Wasted round trip.
+}, 3000);</code></pre>
+        </div>
+
+        <h3>Long polling</h3>
+        <p><strong>Long polling</strong> is a trick to reduce the waste. The client sends a request, and the server does not answer right away. It holds the request open until it has news (or until a timeout, often around 30 seconds). Then it responds, and the client immediately sends the next request. This lowers the delay, but it is still one message per request, still full HTTP headers each time, and the server must keep many requests hanging open. It is a workaround, not a real two-way channel.</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 320" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="ws-arr-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+              <marker id="ws-arr-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+              <marker id="ws-arr-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--good)"/></marker>
+              <marker id="ws-arr-info" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--info)"/></marker>
+            </defs>
+
+            <!-- divider -->
+            <line x1="350" y1="20" x2="350" y2="300" stroke="var(--border)" stroke-width="1"/>
+
+            <!-- LEFT: short polling -->
+            <text x="170" y="30" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="bold">HTTP short polling</text>
+            <text x="70" y="58" text-anchor="middle" fill="var(--text)" font-size="12">Client</text>
+            <text x="280" y="58" text-anchor="middle" fill="var(--text)" font-size="12">Server</text>
+            <line x1="70" y1="66" x2="70" y2="295" stroke="var(--border)" stroke-width="2"/>
+            <line x1="280" y1="66" x2="280" y2="295" stroke="var(--border)" stroke-width="2"/>
+
+            <line x1="70" y1="85" x2="278" y2="85" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ws-arr-muted)"/>
+            <text x="175" y="80" text-anchor="middle" fill="var(--muted)" font-size="10">GET anything new?</text>
+            <line x1="280" y1="108" x2="72" y2="108" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ws-arr-muted)"/>
+            <text x="175" y="122" text-anchor="middle" fill="var(--muted)" font-size="10">200: nothing</text>
+
+            <line x1="70" y1="150" x2="278" y2="150" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ws-arr-muted)"/>
+            <text x="175" y="145" text-anchor="middle" fill="var(--muted)" font-size="10">GET anything new?</text>
+            <line x1="280" y1="173" x2="72" y2="173" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ws-arr-muted)"/>
+            <text x="175" y="187" text-anchor="middle" fill="var(--muted)" font-size="10">200: nothing</text>
+
+            <line x1="70" y1="215" x2="278" y2="215" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ws-arr-muted)"/>
+            <text x="175" y="210" text-anchor="middle" fill="var(--muted)" font-size="10">GET anything new?</text>
+            <line x1="280" y1="238" x2="72" y2="238" stroke="var(--good)" stroke-width="1.5" marker-end="url(#ws-arr-good)"/>
+            <text x="175" y="252" text-anchor="middle" fill="var(--good)" font-size="10">200: one new message</text>
+            <text x="175" y="285" text-anchor="middle" fill="var(--muted)" font-size="10">3 round trips for 1 message</text>
+
+            <!-- RIGHT: WebSocket -->
+            <text x="525" y="30" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="bold">WebSocket</text>
+            <text x="425" y="58" text-anchor="middle" fill="var(--text)" font-size="12">Client</text>
+            <text x="635" y="58" text-anchor="middle" fill="var(--text)" font-size="12">Server</text>
+            <line x1="425" y1="66" x2="425" y2="295" stroke="var(--border)" stroke-width="2"/>
+            <line x1="635" y1="66" x2="635" y2="295" stroke="var(--border)" stroke-width="2"/>
+
+            <line x1="425" y1="85" x2="633" y2="85" stroke="var(--info)" stroke-width="1.5" marker-end="url(#ws-arr-info)"/>
+            <text x="530" y="80" text-anchor="middle" fill="var(--info)" font-size="10">handshake (Upgrade)</text>
+            <line x1="635" y1="105" x2="427" y2="105" stroke="var(--info)" stroke-width="1.5" marker-end="url(#ws-arr-info)"/>
+            <text x="530" y="119" text-anchor="middle" fill="var(--info)" font-size="10">101 Switching Protocols</text>
+
+            <rect x="418" y="128" width="224" height="150" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-dasharray="5 4"/>
+            <text x="530" y="145" text-anchor="middle" fill="var(--accent)" font-size="10">one connection stays OPEN</text>
+
+            <line x1="425" y1="168" x2="633" y2="168" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ws-arr-accent)"/>
+            <text x="530" y="163" text-anchor="middle" fill="var(--accent)" font-size="10">send("hi")</text>
+            <line x1="635" y1="198" x2="427" y2="198" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ws-arr-accent)"/>
+            <text x="530" y="212" text-anchor="middle" fill="var(--accent)" font-size="10">message (server pushes)</text>
+            <line x1="635" y1="238" x2="427" y2="238" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ws-arr-accent)"/>
+            <text x="530" y="252" text-anchor="middle" fill="var(--accent)" font-size="10">message (no request needed)</text>
+            <text x="530" y="292" text-anchor="middle" fill="var(--muted)" font-size="10">both sides talk any time</text>
+          </svg>
+          <div class="diagram-caption">Left: short polling wastes round trips and still delivers late. Right: after one handshake, a WebSocket lets either side send at any moment over the same connection.</div>
+        </div>
+
+        <p>Real products hit this problem constantly: chat apps (WhatsApp Web, Slack), live dashboards, multiplayer games, collaborative editors (Google Docs style cursors), and trading tickers all need the server to push data the instant it exists. That is exactly what WebSockets provide.</p>
+      </section>
+
+      <!-- ================================================================ -->
+      <section class="topic" id="what-is-a-websocket" data-tags="websocket,protocol,handshake,upgrade,101 switching protocols,ws,wss,full-duplex,tcp">
+        <h2>What a WebSocket Is: One Handshake, Then an Open Line</h2>
+        <p class="lede">A WebSocket is a persistent, bidirectional, full-duplex connection between the browser and the server, built on top of TCP.</p>
+
+        <p>Unpack those three words:</p>
+        <ul>
+          <li><strong>Persistent</strong>: the connection is opened once and then stays alive, often for minutes or hours. No new connection per message.</li>
+          <li><strong>Bidirectional</strong>: both the client and the server can start sending. The server can push a message with no request from the client.</li>
+          <li><strong>Full-duplex</strong>: both directions work at the same time (like a phone call, where both people can talk at once, unlike a walkie-talkie).</li>
+        </ul>
+        <p><strong>TCP</strong> (Transmission Control Protocol) is the reliable, ordered byte stream that HTTP itself also runs on. WebSocket reuses that same transport but replaces the request-response pattern with lightweight <strong>frames</strong> (small packets with only a few bytes of overhead, instead of full HTTP headers on every message).</p>
+
+        <h3>The URL schemes: ws:// and wss://</h3>
+        <p>WebSocket URLs do not start with <code>http://</code>. They use <code>ws://</code> (plain, unencrypted) and <code>wss://</code> (encrypted with TLS, the same encryption HTTPS uses). The pairing is easy to remember: <code>ws</code> is to <code>wss</code> as <code>http</code> is to <code>https</code>.</p>
+
+        <div class="callout tip" data-title="Always wss:// in production">
+          <p>Use <code>wss://</code> for anything real. Browsers block <code>ws://</code> connections from pages served over HTTPS (mixed content), and unencrypted traffic is also often broken by proxies. <code>ws://localhost</code> is fine during local development.</p>
+        </div>
+
+        <h3>The handshake: HTTP Upgrade and 101 Switching Protocols</h3>
+        <p>A WebSocket connection actually starts life as a normal HTTP request. This is clever: it works through existing web servers, ports (80 and 443), and firewalls. The client sends a GET request with special headers that ask the server to <strong>upgrade</strong> (switch) the connection to the WebSocket protocol:</p>
+
+        <div class="code-block" data-label="handshake (raw HTTP, simplified)">
+<pre><code>GET /chat HTTP/1.1
+Host: example.com
+Upgrade: websocket
+Connection: Upgrade
+Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
+Sec-WebSocket-Version: 13</code></pre>
+        </div>
+
+        <p>If the server supports WebSockets on that path, it answers with status code <strong>101 Switching Protocols</strong> instead of 200:</p>
+
+        <div class="code-block" data-label="server response (raw HTTP, simplified)">
+<pre><code>HTTP/1.1 101 Switching Protocols
+Upgrade: websocket
+Connection: Upgrade
+Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=</code></pre>
+        </div>
+
+        <p>From this point on, the connection is no longer HTTP at all. The same TCP connection now carries WebSocket frames in both directions. The <code>Sec-WebSocket-Key</code> and <code>Sec-WebSocket-Accept</code> pair is a safety check: the server hashes the client key with a fixed constant string, and the browser verifies the result. This proves the server really speaks WebSocket and is not a confused HTTP server echoing bytes back.</p>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 340" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="ws-arr2-info" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--info)"/></marker>
+              <marker id="ws-arr2-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker>
+              <marker id="ws-arr2-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--bad)"/></marker>
+            </defs>
+
+            <text x="150" y="32" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="bold">Client (browser)</text>
+            <text x="550" y="32" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="bold">Server</text>
+            <line x1="150" y1="42" x2="150" y2="320" stroke="var(--border)" stroke-width="2"/>
+            <line x1="550" y1="42" x2="550" y2="320" stroke="var(--border)" stroke-width="2"/>
+
+            <!-- handshake -->
+            <line x1="150" y1="70" x2="548" y2="70" stroke="var(--info)" stroke-width="1.5" marker-end="url(#ws-arr2-info)"/>
+            <text x="350" y="63" text-anchor="middle" fill="var(--info)" font-size="11">GET /chat + Upgrade: websocket + Sec-WebSocket-Key</text>
+            <line x1="550" y1="98" x2="152" y2="98" stroke="var(--info)" stroke-width="1.5" marker-end="url(#ws-arr2-info)"/>
+            <text x="350" y="115" text-anchor="middle" fill="var(--info)" font-size="11">101 Switching Protocols + Sec-WebSocket-Accept</text>
+
+            <line x1="150" y1="132" x2="550" y2="132" stroke="var(--good)" stroke-width="1" stroke-dasharray="3 3"/>
+            <text x="350" y="147" text-anchor="middle" fill="var(--good)" font-size="11">open event fires · readyState = 1 (OPEN)</text>
+
+            <!-- messages both directions -->
+            <line x1="150" y1="175" x2="548" y2="175" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ws-arr2-accent)"/>
+            <text x="350" y="168" text-anchor="middle" fill="var(--accent)" font-size="11">socket.send("Hi!")</text>
+            <line x1="550" y1="205" x2="152" y2="205" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ws-arr2-accent)"/>
+            <text x="350" y="220" text-anchor="middle" fill="var(--accent)" font-size="11">message event (event.data)</text>
+            <line x1="550" y1="240" x2="152" y2="240" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#ws-arr2-accent)"/>
+            <text x="350" y="255" text-anchor="middle" fill="var(--accent)" font-size="11">message event (server push, unprompted)</text>
+
+            <!-- close -->
+            <line x1="150" y1="285" x2="548" y2="285" stroke="var(--bad)" stroke-width="1.5" marker-end="url(#ws-arr2-bad)"/>
+            <text x="350" y="278" text-anchor="middle" fill="var(--bad)" font-size="11">socket.close(1000) sends a close frame</text>
+            <line x1="150" y1="305" x2="550" y2="305" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>
+            <text x="350" y="322" text-anchor="middle" fill="var(--muted)" font-size="11">close event fires · readyState = 3 (CLOSED)</text>
+          </svg>
+          <div class="diagram-caption">The full connection lifecycle: an HTTP Upgrade handshake, the open event, messages flowing in both directions, then a clean close with code 1000.</div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <section class="topic" id="browser-websocket-api" data-tags="new WebSocket,readyState,connecting,open,closing,closed,send,close,message,error,event.data,bufferedAmount">
+        <h2>The Browser WebSocket API</h2>
+        <p class="lede">The whole client-side API is one constructor, four events, two methods, and a readyState property.</p>
+
+        <h3>Creating a connection</h3>
+        <p>You open a connection with <code>new WebSocket(url)</code>. The constructor returns immediately and the handshake happens in the background. That means the socket is <em>not ready yet</em> on the next line of code.</p>
+
+        <div class="code-block" data-label="basics.js">
+<pre><code>const socket = new WebSocket("wss://example.com/chat");
+
+console.log(socket.readyState); // 0 (CONNECTING): handshake still in progress
+
+socket.addEventListener("open", () =&gt; {
+  console.log(socket.readyState); // 1 (OPEN): now it is safe to send
+  socket.send("Hello server!");
+});
+
+socket.addEventListener("message", (event) =&gt; {
+  // event.data is a string for text frames
+  // (or a Blob / ArrayBuffer for binary frames)
+  console.log("From server:", event.data);
+});
+
+socket.addEventListener("error", () =&gt; {
+  // fired on failure; details are hidden for security reasons
+  console.log("Connection error");
+});
+
+socket.addEventListener("close", (event) =&gt; {
+  console.log("Closed. code:", event.code, "clean:", event.wasClean);
+});</code></pre>
+        </div>
+
+        <h3>readyState: the four states</h3>
+        <p><code>socket.readyState</code> tells you where the connection is in its life. The four values are also constants on the <code>WebSocket</code> class, so you can write <code>WebSocket.OPEN</code> instead of the bare number <code>1</code>.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Constant</th><th>Value</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>WebSocket.CONNECTING</code></td><td><code>0</code></td><td>Handshake in progress. You cannot send yet.</td></tr>
+              <tr><td><code>WebSocket.OPEN</code></td><td><code>1</code></td><td>Connected. <code>send()</code> works in both directions.</td></tr>
+              <tr><td><code>WebSocket.CLOSING</code></td><td><code>2</code></td><td><code>close()</code> was called, close handshake in progress.</td></tr>
+              <tr><td><code>WebSocket.CLOSED</code></td><td><code>3</code></td><td>Connection is gone. It can never reopen; make a new WebSocket.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>The four events</h3>
+        <ul>
+          <li><code>open</code>: the handshake finished, the line is live. Send your first message here, not earlier.</li>
+          <li><code>message</code>: data arrived. Read it from <code>event.data</code>.</li>
+          <li><code>error</code>: something failed. The browser hides the reason (to stop pages from probing your network), so treat it as "log it, then wait for close".</li>
+          <li><code>close</code>: the connection ended. <code>event.code</code> is a number (1000 means a normal, intentional close), <code>event.reason</code> is an optional short text, and <code>event.wasClean</code> tells you whether the close handshake completed properly. A <code>close</code> event always follows an <code>error</code> event.</li>
+        </ul>
+
+        <h3>send() and close()</h3>
+        <p><code>socket.send(data)</code> queues data for delivery. It accepts a string, a <code>Blob</code>, an <code>ArrayBuffer</code>, or a typed array. There is no callback and no Promise: delivery is fire-and-forget. <code>socket.bufferedAmount</code> reports how many bytes are queued but not yet handed to the network, which matters if you send large data quickly.</p>
+        <p><code>socket.close(code, reason)</code> starts a polite shutdown. With no arguments the code defaults to 1000 (normal closure). You may only pass 1000 or a code in the 3000 to 4999 application range; other values throw an error.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Sending before the socket is open">
+            <div class="code-block"><pre><code>const socket = new WebSocket("wss://example.com/chat");
+socket.send("Hi!");
+// InvalidStateError: readyState is
+// still 0 (CONNECTING)</code></pre></div>
+            <p>The constructor does not wait for the handshake. Calling <code>send()</code> while the state is CONNECTING throws an <code>InvalidStateError</code>.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Send inside the open handler">
+            <div class="code-block"><pre><code>const socket = new WebSocket("wss://example.com/chat");
+socket.addEventListener("open", () =&gt; {
+  socket.send("Hi!"); // readyState is 1 (OPEN)
+});</code></pre></div>
+            <p>Wait for the <code>open</code> event (or check <code>socket.readyState === WebSocket.OPEN</code>) before sending.</p>
+          </div>
+        </div>
+
+        <div class="callout warn" data-title="Playground note: needs internet">
+          <p>The playground below connects to a real public echo server (<code>wss://echo.websocket.org</code>), which sends back whatever you send it. It needs internet access, and the public server may be down or blocked; if so, you will only see the error and close logs. It also sends one greeting line of its own before the echo.</p>
+        </div>
+
+        <div class="playground" data-title="Try it yourself: watch readyState change">
+<pre class="playground-src">// Connects to a public echo server. Needs internet; may be unavailable.
+try {
+  const socket = new WebSocket("wss://echo.websocket.org");
+  console.log("after new WebSocket, readyState:", socket.readyState); // 0
+
+  socket.addEventListener("open", () =&gt; {
+    console.log("open, readyState:", socket.readyState); // 1
+    socket.send("hello echo server");
+  });
+
+  socket.addEventListener("message", (event) =&gt; {
+    console.log("message:", event.data);
+    if (event.data === "hello echo server") {
+      socket.close(1000, "done");
+      console.log("after close(), readyState:", socket.readyState); // 2
+    }
+  });
+
+  socket.addEventListener("close", (event) =&gt; {
+    console.log("close, code:", event.code, "readyState:", socket.readyState); // 3
+  });
+
+  socket.addEventListener("error", () =&gt; {
+    console.log("error: could not reach the echo server");
+  });
+} catch (err) {
+  console.log("constructor failed:", err.message);
+}</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what does <code>socket.readyState</code> equal on the line right after <code>new WebSocket(url)</code>, and what happens if you call <code>send()</code> there?</summary>
+          <div class="reveal-body"><p>It equals <code>0</code> (<code>WebSocket.CONNECTING</code>), because the constructor returns before the handshake finishes. Calling <code>send()</code> in that state throws an <code>InvalidStateError</code>. The fix: send your first message inside the <code>open</code> event handler, when <code>readyState</code> is <code>1</code> (OPEN).</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================================ -->
+      <section class="topic" id="chat-client" data-tags="chat,client,browser,send,message event,simulation,widget,event.data,json">
+        <h2>Building a Minimal Chat Client (and the Course Project)</h2>
+        <p class="lede">The course project for this module is a chat application, and the browser side of a chat app fits in about 30 lines.</p>
+
+        <p>The plan is simple. Connect once when the page loads. When the user submits the form, call <code>send()</code>. When a <code>message</code> event arrives (someone else wrote something and the server pushed it to us), append it to the list. The server (next topic) receives each message and broadcasts it to every connected client.</p>
+
+        <div class="code-block" data-label="index.html (the markup)">
+<pre><code>&lt;ul id="messages"&gt;&lt;/ul&gt;
+&lt;form id="chat-form"&gt;
+  &lt;input id="chat-input" type="text" placeholder="Say something" /&gt;
+  &lt;button type="submit"&gt;Send&lt;/button&gt;
+&lt;/form&gt;
+&lt;script src="client.js"&gt;&lt;/script&gt;</code></pre>
+        </div>
+
+        <div class="code-block" data-label="client.js (the chat client)">
+<pre><code>const socket = new WebSocket("ws://localhost:8080");
+
+const form  = document.querySelector("#chat-form");
+const input = document.querySelector("#chat-input");
+const list  = document.querySelector("#messages");
+
+function addMessage(text) {
+  const li = document.createElement("li");
+  li.textContent = text; // textContent, never innerHTML, for user input
+  list.append(li);
+}
+
+socket.addEventListener("open", () =&gt; {
+  addMessage("[connected to the chat server]");
+});
+
+socket.addEventListener("message", (event) =&gt; {
+  addMessage(event.data); // the server broadcast someone's message
+});
+
+socket.addEventListener("close", (event) =&gt; {
+  addMessage(`[disconnected, code ${event.code}]`);
+});
+
+form.addEventListener("submit", (event) =&gt; {
+  event.preventDefault(); // stop the normal page-reloading submit
+  if (socket.readyState === WebSocket.OPEN &amp;&amp; input.value !== "") {
+    socket.send(input.value);
+    input.value = "";
+  }
+});</code></pre>
+        </div>
+
+        <p>Step by step: <code>new WebSocket("ws://localhost:8080")</code> starts the handshake with a local server. The <code>open</code> handler confirms the line is live. Every <code>message</code> event carries one broadcast message in <code>event.data</code>, and <code>addMessage()</code> puts it on screen using <code>textContent</code> (this is important: <code>innerHTML</code> would let another user inject HTML or scripts into your page). The submit handler checks <code>readyState</code> so a click after a disconnect does not throw.</p>
+
+        <div class="callout info" data-title="Real messages are usually JSON">
+          <p>WebSocket frames carry plain text or binary, nothing more. Real chat apps send structured data by encoding it: <code>socket.send(JSON.stringify({ user: "anas", text: "hi" }))</code> on one side and <code>JSON.parse(event.data)</code> on the other. The protocol does not do this for you.</p>
+        </div>
+
+        <h3>Try it: a simulated chat connection</h3>
+        <p>The widget below is a <strong>simulation</strong>: no real network connection is made, but its state machine uses the exact same states (CONNECTING, OPEN, CLOSING, CLOSED) and event names (<code>open</code>, <code>message</code>, <code>close</code>) as the real API. Click Connect to watch the handshake, send a message, and watch it travel across the connection bar. Try clicking Send while disconnected to see the failure case.</p>
+
+        <div class="widget" id="ws-widget">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+            <strong>Simulated chat over a WebSocket</strong>
+            <span style="font-size:0.78em;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:2px 10px;">SIMULATION · no real network</span>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+            <button id="ws-connect" type="button" style="padding:6px 16px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit;">Connect</button>
+            <button id="ws-disconnect" type="button" disabled style="padding:6px 16px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer;font:inherit;">Disconnect</button>
+            <span id="ws-status" style="font-size:0.85em;color:var(--muted);margin-left:auto;">readyState: 3 (CLOSED)</span>
+          </div>
+
+          <div style="display:flex;align-items:stretch;">
+            <div style="flex:1;min-width:0;border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;">
+              <div style="font-size:0.8em;color:var(--muted);margin-bottom:6px;">You</div>
+              <ul id="ws-you" style="list-style:none;margin:0;padding:0;flex:1;min-height:150px;max-height:220px;overflow-y:auto;"></ul>
+              <div style="display:flex;gap:6px;margin-top:8px;">
+                <input id="ws-input" type="text" placeholder="Type a message" style="flex:1;min-width:0;padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;">
+                <button id="ws-send" type="button" style="padding:6px 14px;border:1px solid var(--accent);border-radius:6px;background:var(--surface);color:var(--accent);cursor:pointer;font:inherit;">Send</button>
+              </div>
+            </div>
+
+            <div id="ws-pipe" style="position:relative;width:70px;flex:0 0 70px;">
+              <div id="ws-pipe-line" style="position:absolute;left:50%;top:8px;bottom:8px;width:4px;transform:translateX(-50%);border-radius:2px;background:var(--border);"></div>
+              <div id="ws-dot" style="position:absolute;top:50%;left:0;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--accent);opacity:0;transition:left 0.4s linear;"></div>
+              <div style="position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);font-size:0.65em;color:var(--muted);white-space:nowrap;">wss://</div>
+            </div>
+
+            <div style="flex:1;min-width:0;border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;">
+              <div style="font-size:0.8em;color:var(--muted);margin-bottom:6px;">Friend</div>
+              <ul id="ws-friend" style="list-style:none;margin:0;padding:0;flex:1;min-height:150px;max-height:220px;overflow-y:auto;"></ul>
+            </div>
+          </div>
+
+          <div style="font-size:0.8em;color:var(--muted);margin:12px 0 4px;">Event log (same event names as the real API)</div>
+          <div id="ws-log" style="border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.8em;line-height:1.7;max-height:150px;overflow-y:auto;color:var(--muted);">Click Connect to start the simulated handshake.</div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <section class="topic" id="chat-server-node" data-tags="node,server,ws library,WebSocketServer,broadcast,wss.clients,connection event,npm install ws">
+        <h2>A Minimal Chat Server with Node and the ws Library</h2>
+        <p class="lede">The browser can only be a WebSocket client; the server side needs a runtime like Node.js and a library such as ws.</p>
+
+        <div class="callout warn" data-title="Server-side code: this does not run in the browser">
+          <p>The code below runs in <strong>Node.js</strong> (a JavaScript runtime outside the browser), not on a web page. Node has no built-in WebSocket <em>server</em>, so the standard choice is the <code>ws</code> package from npm. Install it with <code>npm install ws</code> and start the file with <code>node server.js</code>.</p>
+        </div>
+
+        <div class="code-block" data-label="server.js (Node.js)">
+<pre><code>// npm install ws
+const { WebSocketServer } = require("ws");
+
+const wss = new WebSocketServer({ port: 8080 });
+console.log("Chat server listening on ws://localhost:8080");
+
+wss.on("connection", (socket) =&gt; {
+  // fires once per client that completes the handshake
+  console.log("client connected, total:", wss.clients.size);
+
+  socket.on("message", (data) =&gt; {
+    // broadcast: forward this message to every OPEN client
+    const text = data.toString(); // ws gives a Buffer by default
+    for (const client of wss.clients) {
+      if (client.readyState === 1 /* OPEN */) {
+        client.send(text);
+      }
+    }
+  });
+
+  socket.on("close", () =&gt; {
+    console.log("client disconnected, total:", wss.clients.size);
+  });
+});</code></pre>
+        </div>
+
+        <div class="output-block">Chat server listening on ws://localhost:8080
+client connected, total: 1
+client connected, total: 2
+client disconnected, total: 1</div>
+
+        <p>How it works, step by step. <code>new WebSocketServer({ port: 8080 })</code> starts a server that accepts the HTTP Upgrade handshake and answers with 101 automatically. Each time a browser connects, the <code>connection</code> event fires with a <code>socket</code> object for that one client. <code>wss.clients</code> is a Set of every connected socket, so broadcasting is just a loop that calls <code>client.send()</code> on each OPEN one. Note two differences from the browser API: the <code>ws</code> library uses Node-style <code>socket.on("message", ...)</code> handlers (the handler receives the data directly, not an event object), and incoming data arrives as a <code>Buffer</code>, so we call <code>data.toString()</code> before broadcasting.</p>
+
+        <div class="callout tip" data-title="Loop back to the sender on purpose">
+          <p>This broadcast loop also sends the message back to the person who wrote it. That is a common design: the client only renders what the server echoes, so every user sees messages in the same order. If you do not want that, compare <code>client !== socket</code> inside the loop.</p>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <section class="topic" id="websocket-vs-http-vs-sse" data-tags="comparison,sse,server-sent events,eventsource,http,fetch,when to use,reconnect,scaling">
+        <h2>Choosing: WebSocket vs Plain HTTP vs Server-Sent Events</h2>
+        <p class="lede">WebSockets are not a replacement for HTTP; each tool fits a different traffic shape.</p>
+
+        <p>There is a third option you should know: <strong>Server-Sent Events</strong> (SSE). SSE is a one-way stream from server to browser over a normal HTTP response, used through the <code>EventSource</code> API. The server keeps the response open and keeps appending events; the client can never send on that stream (it would use normal <code>fetch()</code> requests to talk back).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th></th><th>Plain HTTP (fetch)</th><th>Server-Sent Events</th><th>WebSocket</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Direction</td><td>Client asks, server answers</td><td>Server to client only</td><td>Both directions, any time</td></tr>
+              <tr><td>Connection</td><td>Short-lived, one per request</td><td>One long-lived HTTP response</td><td>One long-lived TCP connection</td></tr>
+              <tr><td>Browser API</td><td><code>fetch()</code></td><td><code>new EventSource(url)</code></td><td><code>new WebSocket(url)</code></td></tr>
+              <tr><td>Data format</td><td>Anything</td><td>Text events only (UTF-8)</td><td>Text and binary frames</td></tr>
+              <tr><td>Auto-reconnect</td><td>Not needed</td><td>Built in</td><td>You must code it yourself</td></tr>
+              <tr><td>Works with normal caching, CDNs, proxies</td><td>Yes</td><td>Mostly</td><td>Needs special support</td></tr>
+              <tr><td>Best for</td><td>Forms, page data, REST APIs</td><td>News feeds, notifications, live scores, tickers</td><td>Chat, games, collaborative editing, anything two-way</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>A practical rule of thumb. If the client only occasionally needs data, use plain HTTP. If the server pushes updates but the client rarely talks back (a live dashboard, a notification feed, a read-only price ticker), SSE is simpler and reconnects by itself. If both sides send frequently and latency matters (chat, multiplayer games, shared cursors in a collaborative editor), use WebSockets.</p>
+
+        <div class="callout warn" data-title="Two real-world gotchas">
+          <p>First, WebSockets do not reconnect on their own: if the user's wifi blips, you get a <code>close</code> event and must create a new <code>WebSocket</code> yourself, usually with a growing retry delay (exponential backoff). Second, long-lived connections make scaling harder: proxies and load balancers must be configured to allow the Upgrade and to keep idle connections alive, and many servers also exchange small ping and pong frames as heartbeats to detect dead connections.</p>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: your app shows live stock prices, and users never send anything back. WebSocket or SSE, and why?</summary>
+          <div class="reveal-body"><p>SSE is the better fit. The data flows one way (server to client), which is exactly what SSE does, and <code>EventSource</code> reconnects automatically after a network drop, which a WebSocket client would need custom code for. A WebSocket would work too, but you would pay for two-way capability and hand-written reconnect logic that this app never needs. If users later start sending orders at high frequency over the same channel, that is the moment to move to WebSockets.</p></div>
+        </details>
+      </section>
+
+      <!-- ================================================================ -->
+      <section class="topic" id="webrtc-note" data-tags="webrtc,peer to peer,audio,video,getUserMedia,RTCPeerConnection,signaling,data channel">
+        <h2>A Short Note on WebRTC (Audio and Video)</h2>
+        <p class="lede">The course notes mention a second real-time API: WebRTC, which handles live audio, video, and peer-to-peer data.</p>
+
+        <p><strong>WebRTC</strong> (Web Real-Time Communication) solves a different problem than WebSockets. A WebSocket always talks to a server. WebRTC connects two browsers <em>directly to each other</em> (peer-to-peer) whenever the network allows, which keeps latency low enough for video calls. Its main pieces are <code>getUserMedia()</code> (asks permission and captures the camera and microphone), <code>RTCPeerConnection</code> (streams the audio and video between peers), and <code>RTCDataChannel</code> (arbitrary data between peers, used by some games and file-sharing tools).</p>
+
+        <p>The two APIs often work together. Before two browsers can connect directly, they must exchange setup information (network addresses and media capabilities). This exchange is called <strong>signaling</strong>, and WebRTC deliberately does not specify how to do it. The most common answer: the signaling messages travel over a WebSocket to a shared server. So a video-call app typically uses WebSockets to set the call up and WebRTC to carry the actual sound and picture.</p>
+
+        <div class="callout info" data-title="Which one for the chat project?">
+          <p>For a text chat app (this course's project), WebSockets alone are the right tool. Reach for WebRTC only when you need live audio or video, or true peer-to-peer data. WebRTC is a much larger API and deserves its own chapter.</p>
+        </div>
+      </section>
+
+      <script>
+      (function () {
+        var CONNECTING = 0, OPEN = 1, CLOSING = 2, CLOSED = 3;
+        var STATE_NAMES = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
+
+        var connectBtn    = document.getElementById("ws-connect");
+        var disconnectBtn = document.getElementById("ws-disconnect");
+        var sendBtn       = document.getElementById("ws-send");
+        var input         = document.getElementById("ws-input");
+        var statusEl      = document.getElementById("ws-status");
+        var youList       = document.getElementById("ws-you");
+        var friendList    = document.getElementById("ws-friend");
+        var logEl         = document.getElementById("ws-log");
+        var dot           = document.getElementById("ws-dot");
+        var pipeLine      = document.getElementById("ws-pipe-line");
+
+        var state = CLOSED;
+        var timers = [];
+        var replyIndex = 0;
+        var replies = [
+          "Hey! Got your message instantly.",
+          "No polling here, the server pushed this.",
+          "Full-duplex means I can talk while you type.",
+          "Same TCP connection, tiny frames.",
+          "Try Disconnect, then Send, and watch the log."
+        ];
+
+        function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+        function clearTimers() {
+          for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+          timers = [];
+        }
+
+        function log(text, color) {
+          var line = document.createElement("div");
+          line.textContent = text;
+          if (color) line.style.color = color;
+          logEl.appendChild(line);
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function setState(next) {
+          state = next;
+          statusEl.textContent = "readyState: " + next + " (" + STATE_NAMES[next] + ")";
+          statusEl.style.color = next === OPEN ? "var(--good)" : "var(--muted)";
+          pipeLine.style.background = next === OPEN ? "var(--good)" : "var(--border)";
+          connectBtn.disabled = next !== CLOSED;
+          disconnectBtn.disabled = next !== OPEN;
+        }
+
+        function bubble(list, text, mine) {
+          var li = document.createElement("li");
+          li.textContent = text;
+          li.style.cssText =
+            "margin:4px 0;padding:6px 10px;border-radius:10px;max-width:90%;" +
+            "font-size:0.85em;border:1px solid " +
+            (mine ? "var(--accent)" : "var(--border)") + ";" +
+            (mine ? "margin-left:auto;" : "margin-right:auto;");
+          list.appendChild(li);
+          list.scrollTop = list.scrollHeight;
+        }
+
+        // Animate the dot across the pipe. dir: 1 = You to Friend, -1 = back.
+        function travel(dir, color, onArrive) {
+          var w = dot.parentNode.offsetWidth - dot.offsetWidth;
+          dot.style.transition = "none";
+          dot.style.background = color;
+          dot.style.left = (dir === 1 ? 0 : w) + "px";
+          dot.style.opacity = "1";
+          void dot.offsetWidth; // force reflow so the jump is not animated
+          dot.style.transition = "left 0.4s linear";
+          dot.style.left = (dir === 1 ? w : 0) + "px";
+          later(function () {
+            dot.style.opacity = "0";
+            onArrive();
+          }, 400);
+        }
+
+        function connect() {
+          if (state !== CLOSED) return;
+          clearTimers();
+          youList.textContent = "";
+          friendList.textContent = "";
+          setState(CONNECTING);
+          log("new WebSocket(...)  readyState: 0 (CONNECTING)");
+          log("→ GET /chat HTTP/1.1  Upgrade: websocket");
+          later(function () {
+            log("← HTTP/1.1 101 Switching Protocols");
+          }, 500);
+          later(function () {
+            setState(OPEN);
+            log("event: open  readyState: 1 (OPEN)", "var(--good)");
+            bubble(youList, "[connected]", false);
+            bubble(friendList, "[connected]", false);
+          }, 1000);
+        }
+
+        function disconnect() {
+          if (state !== OPEN) return;
+          setState(CLOSING);
+          log("close(1000)  readyState: 2 (CLOSING)");
+          log("→ close frame (code 1000)");
+          later(function () {
+            setState(CLOSED);
+            log("event: close  code: 1000  wasClean: true  readyState: 3 (CLOSED)", "var(--bad)");
+            bubble(youList, "[disconnected, code 1000]", false);
+            bubble(friendList, "[disconnected, code 1000]", false);
+          }, 500);
+        }
+
+        function send() {
+          var text = input.value.trim();
+          if (state === CONNECTING) {
+            log("send() threw InvalidStateError: still CONNECTING", "var(--bad)");
+            return;
+          }
+          if (state !== OPEN) {
+            log("send() ignored: readyState is " + state + " (" + STATE_NAMES[state] + "), not OPEN", "var(--bad)");
+            return;
+          }
+          if (!text) return;
+          input.value = "";
+          bubble(youList, text, true);
+          log('send("' + text + '")');
+          travel(1, "var(--accent)", function () {
+            if (state !== OPEN) return; // disconnected mid-flight
+            bubble(friendList, text, false);
+            log("friend got event: message  data: \"" + text + "\"");
+            // canned auto-reply after a short pause
+            later(function () {
+              if (state !== OPEN) return;
+              var reply = replies[replyIndex % replies.length];
+              replyIndex++;
+              bubble(friendList, reply, true);
+              travel(-1, "var(--info)", function () {
+                if (state !== OPEN) return;
+                bubble(youList, reply, false);
+                log("event: message  data: \"" + reply + "\" (pushed to you)", "var(--info)");
+              });
+            }, 700);
+          });
+        }
+
+        connectBtn.addEventListener("click", connect);
+        disconnectBtn.addEventListener("click", disconnect);
+        sendBtn.addEventListener("click", send);
+        input.addEventListener("keydown", function (event) {
+          if (event.key === "Enter") send();
+        });
+
+        setState(CLOSED);
+      })();
+      </script>
+    </main>
+  </div>
+</div>
+</body>
+</html>

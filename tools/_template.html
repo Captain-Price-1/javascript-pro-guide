@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MODULE TITLE HERE · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">MODULE TITLE HERE</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / MODULE TITLE HERE</div>
+        <h1>MODULE TITLE HERE</h1>
+        <p class="page-lede">One or two sentences that say what this module covers and why it matters.</p>
+        <div class="chips"><span class="chip">tag-one</span><span class="chip">tag-two</span></div>
+      </header>
+
+      <!-- ====================================================
+           One <section class="topic"> per topic.
+           id        : kebab-case anchor, unique on the page
+           data-tags : comma separated search keywords
+           ==================================================== -->
+      <section class="topic" id="example-topic" data-tags="example,keywords,for,search">
+        <h2>Example Topic Title</h2>
+        <p class="lede">One sentence framing of the topic.</p>
+        <p>Explanation prose...</p>
+
+        <div class="code-block" data-label="example.js">
+<pre><code>const x = "code goes here, HTML-escaped: &lt;div&gt; &amp;&amp; friends";</code></pre>
+        </div>
+
+        <div class="output-block">printed output shown here</div>
+
+        <div class="callout tip" data-title="Tip">
+          <p>Callout body. Variants: info, tip, warn, danger.</p>
+        </div>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ Broken">
+            <div class="code-block"><pre><code>// bad code</code></pre></div>
+            <p>Why it fails.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Fixed">
+            <div class="code-block"><pre><code>// good code</code></pre></div>
+            <p>Why it works.</p>
+          </div>
+        </div>
+
+        <div class="playground" data-title="Try it yourself">
+<pre class="playground-src">console.log("initial editable code, HTML-escaped");</pre>
+        </div>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg"><!-- inline SVG --></svg>
+          <div class="diagram-caption">Caption for the diagram.</div>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what does this print?</summary>
+          <div class="reveal-body"><p>Answer and explanation.</p></div>
+        </details>
+      </section>
+
+    </main>
+  </div>
+</div>
+</body>
+</html>

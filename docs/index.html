@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JavaScript Pro · The Interactive Study Guide</title>
+<meta name="description" content="An interactive study guide for professional JavaScript: this, prototypes, closures, async, functional programming, design patterns and more.">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="assets/nav.js"></script>
+<script src="assets/search-data.js"></script>
+<script src="assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">JavaScript Pro Guide</span>
+    </div>
+    <main>
+      <div class="hero">
+        <h1>JavaScript Pro<br>The Interactive Study Guide</h1>
+        <p class="page-lede">
+          Course notes, rebuilt as a real study guide. Every topic is explained from
+          first principles, with runnable playgrounds, diagrams and interactive
+          visualizers for the concepts that are hard to picture in your head.
+        </p>
+        <div class="hero-badges">
+          <span class="chip">⌨️ runnable playgrounds</span>
+          <span class="chip">🧠 interactive visualizers</span>
+          <span class="chip">📈 diagrams</span>
+          <span class="chip">🔎 press / to search</span>
+        </div>
+      </div>
+
+      <div class="module-grid"></div>
+
+      <section class="topic" id="how-to-use" data-tags="help,usage">
+        <h2>How to Use This Guide</h2>
+        <p>
+          The modules are ordered so that each one builds on the previous ones, but every
+          page stands on its own. If you want a straight path, read them in order. If you
+          are here to review one idea, use the search bar (press <code>/</code>) and jump
+          straight to the topic.
+        </p>
+        <ul>
+          <li><strong>Playgrounds</strong> are live. Edit the code and press <em>Run</em> (or Cmd+Enter) to see the console output right on the page.</li>
+          <li><strong>Quick checks</strong> are small collapsed questions. Try to predict the answer before opening them.</li>
+          <li><strong>Visualizers</strong> animate the machinery (the event loop, the prototype chain, closures) so you can watch it work instead of imagining it.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</div>
+</body>
+</html>

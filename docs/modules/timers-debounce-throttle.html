@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timers, Debounce &amp; Throttle · JavaScript Pro Guide</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23f7df1e'/><text x='50' y='68' font-size='48' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23101216'>JS</text></svg>">
+<script src="../assets/nav.js"></script>
+<script src="../assets/search-data.js"></script>
+<script src="../assets/app.js"></script>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar"></aside>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="mobile-bar">
+      <button class="hamburger" type="button" aria-label="Open navigation">☰</button>
+      <span class="mobile-title">Timers, Debounce &amp; Throttle</span>
+    </div>
+    <main>
+      <header class="page-head">
+        <div class="crumbs"><a href="../index.html">JS Pro Guide</a> / Timers, Debounce &amp; Throttle</div>
+        <h1>Timers, Debounce &amp; Throttle</h1>
+        <p class="page-lede">JavaScript has no built-in "sleep". Instead, the browser gives you <code>setTimeout</code> and <code>setInterval</code> to schedule work for later. On top of those timers you build two patterns every front-end developer needs: debounce (wait for silence) and throttle (at most once per interval).</p>
+        <div class="chips"><span class="chip">setTimeout</span><span class="chip">setInterval</span><span class="chip">clearTimeout</span><span class="chip">debounce</span><span class="chip">throttle</span><span class="chip">event loop</span></div>
+      </header>
+
+      <!-- ============================================================
+           TOPIC 1: setTimeout
+           ============================================================ -->
+      <section class="topic" id="settimeout-basics" data-tags="setTimeout,timer,delay,task queue,event loop,asynchronous,schedule,callback">
+        <h2>setTimeout: Run Code Once, Later</h2>
+        <p class="lede"><code>setTimeout(callback, delay)</code> asks the browser to run a function once, after at least <code>delay</code> milliseconds.</p>
+
+        <p>A <strong>callback</strong> is a function you pass to another function so it can be called later. <code>setTimeout</code> takes a callback and a delay in milliseconds (1000 ms = 1 second). It does not pause your code. It hands the callback to the browser and your script keeps running immediately.</p>
+
+        <div class="code-block" data-label="setTimeout-basics.js">
+<pre><code>setTimeout(function () {
+  console.log("Times up!");
+}, 2000);
+
+console.log("This line runs first");</code></pre>
+        </div>
+
+        <div class="output-block">This line runs first
+Times up!   (about 2 seconds later)</div>
+
+        <h3>The return value is an id</h3>
+        <p><code>setTimeout</code> returns a <strong>timeout id</strong>. In browsers it is a plain number (1, 2, 3, and so on, one per timer you create). You will need this id later to cancel the timer with <code>clearTimeout</code>. In Node.js the return value is a <code>Timeout</code> object instead of a number, but you use it the same way: store it, and pass it back to <code>clearTimeout</code>.</p>
+
+        <div class="code-block" data-label="timeout-id.js">
+<pre><code>const id = setTimeout(() =&gt; console.log("hi"), 1000);
+console.log(id); // a number, e.g. 3
+
+// extra arguments after the delay are passed to the callback:
+setTimeout((name) =&gt; console.log(`hello ${name}`), 1000, "Anas");</code></pre>
+        </div>
+
+        <h3>The delay is a minimum, not a guarantee</h3>
+        <p>When the delay expires, the browser does not interrupt your running code. It places the callback in the <strong>task queue</strong> (a waiting line of functions that are ready to run). The <strong>event loop</strong> (the mechanism that feeds queued tasks to JavaScript) only takes the callback from the queue when the <strong>call stack</strong> is empty, meaning no other JavaScript is currently running. So <code>delay</code> means "not earlier than", never "exactly at".</p>
+
+        <div class="code-block" data-label="minimum-not-exact.js">
+<pre><code>setTimeout(() =&gt; console.log("timer done"), 100);
+
+// block the thread for about 2 seconds with synchronous work
+const stop = Date.now() + 2000;
+while (Date.now() &lt; stop) {}
+
+// "timer done" prints after ~2 seconds, not after 100 ms,
+// because the callback had to wait for the stack to empty</code></pre>
+        </div>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 250" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="tmr-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+              </marker>
+            </defs>
+            <rect x="20" y="40" width="180" height="64" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="110" y="66" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">Your code</text>
+            <text x="110" y="88" text-anchor="middle" fill="var(--muted)" font-size="12">setTimeout(cb, 2000)</text>
+            <line x1="204" y1="72" x2="250" y2="72" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#tmr-arrow)"/>
+            <rect x="256" y="40" width="180" height="64" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="346" y="66" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">Browser timer</text>
+            <text x="346" y="88" text-anchor="middle" fill="var(--muted)" font-size="12">counts 2000 ms outside JS</text>
+            <line x1="440" y1="72" x2="486" y2="72" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#tmr-arrow)"/>
+            <rect x="492" y="40" width="188" height="64" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="586" y="66" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">Task queue</text>
+            <text x="586" y="88" text-anchor="middle" fill="var(--muted)" font-size="12">cb waits in line</text>
+            <path d="M586,104 L586,152 L414,152" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#tmr-arrow)"/>
+            <text x="598" y="134" fill="var(--accent)" font-size="12">event loop</text>
+            <rect x="220" y="120" width="186" height="64" rx="10" fill="var(--surface)" stroke="var(--border)"/>
+            <text x="313" y="146" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">Call stack</text>
+            <text x="313" y="168" text-anchor="middle" fill="var(--muted)" font-size="12">cb runs when the stack is empty</text>
+            <text x="350" y="225" text-anchor="middle" fill="var(--muted)" font-size="12.5">total wait = 2000 ms + however long the call stack stays busy</text>
+          </svg>
+          <div class="diagram-caption"><code>setTimeout</code> hands the callback to the browser. After the delay, the callback waits in the task queue until the call stack is free. That is why the delay is a minimum, not an exact time.</div>
+        </div>
+
+        <div class="callout info" data-title="More reasons the delay can stretch">
+          <p>Browsers clamp nested timers (a timer created inside another timer, more than 5 levels deep) to a minimum of 4 ms. Inactive background tabs are throttled much harder, often to one timer per second or less. Never build a clock by adding up <code>setTimeout</code> delays; compare against <code>Date.now()</code> instead.</p>
+        </div>
+
+        <h3>A real use: an auto-dismissing notification</h3>
+        <p>This pattern appears in almost every app: show a small message ("toast"), then remove it after a few seconds.</p>
+
+        <div class="code-block" data-label="notification.js">
+<pre><code>function showNotification(message, duration) {
+  const notification = document.createElement("div");
+  notification.innerText = message;
+  notification.className = "notification";
+  document.body.appendChild(notification);
+
+  // schedule the cleanup: remove the element after `duration` ms
+  setTimeout(function () {
+    notification.remove();
+  }, duration);
+}
+
+showNotification("Signed you in!", 5000);   // gone after 5 s
+showNotification("Please come again", 1000); // gone after 1 s</code></pre>
+        </div>
+
+        <div class="playground" data-title="Try it: setTimeout ordering">
+<pre class="playground-src">console.log("1: script starts");
+
+setTimeout(() =&gt; {
+  console.log("4: timer with 500ms delay");
+}, 500);
+
+setTimeout(() =&gt; {
+  console.log("3: timer with 0ms delay (still waits for the stack)");
+}, 0);
+
+console.log("2: script ends");
+
+// Watch the order: both timers run AFTER all synchronous code,
+// even the one with a 0ms delay.</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: what does <code>console.log("A"); setTimeout(() =&gt; console.log("B"), 0); console.log("C");</code> print?</summary>
+          <div class="reveal-body"><p>It prints <code>A</code>, <code>C</code>, <code>B</code>. Even with a 0 ms delay, the callback travels through the browser timer and the task queue. The event loop only runs it when the call stack is empty, which happens after the whole script (including <code>console.log("C")</code>) has finished.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================
+           TOPIC 2: setInterval
+           ============================================================ -->
+      <section class="topic" id="setinterval-repeat" data-tags="setInterval,interval,repeat,polling,countdown,recurring,timer">
+        <h2>setInterval: Run Code Repeatedly</h2>
+        <p class="lede"><code>setInterval(callback, delay)</code> runs a function again and again, once every <code>delay</code> milliseconds, until you stop it.</p>
+
+        <p>The signature looks exactly like <code>setTimeout</code>, and it also returns a numeric id. The difference: <code>setTimeout</code> fires once, <code>setInterval</code> keeps firing forever. Typical uses are clocks, countdowns, polling a server every few seconds, and slideshows.</p>
+
+        <div class="code-block" data-label="setInterval-basics.js">
+<pre><code>setInterval(function () {
+  console.log("It has been 2 seconds");
+}, 2000);</code></pre>
+        </div>
+
+        <div class="output-block">It has been 2 seconds
+It has been 2 seconds
+It has been 2 seconds
+...repeats every 2 seconds, forever</div>
+
+        <h3>A countdown, first attempt</h3>
+        <p>Each tick of the interval can update state. Here <code>secondsRemaining</code> lives in the closure around the callback, so every tick sees the same variable and can decrease it.</p>
+
+        <div class="code-block" data-label="countdown-broken.js">
+<pre><code>function startCountdown(duration) {
+  let secondsRemaining = duration;
+  setInterval(function () {
+    console.log(secondsRemaining);
+    secondsRemaining -= 1;
+  }, 1000);
+}
+
+startCountdown(3);</code></pre>
+        </div>
+
+        <div class="output-block">3
+2
+1
+0
+-1
+-2
+...it never stops</div>
+
+        <div class="callout warn" data-title="Intervals never stop on their own">
+          <p>An interval keeps firing until the page is closed or you cancel it. If you do not store the id that <code>setInterval</code> returns, you have no way to stop it later. Forgotten intervals waste CPU and are a classic source of memory leaks (the callback keeps every variable in its closure alive). The fix is the next topic: <code>clearInterval</code>.</p>
+        </div>
+
+        <p>One more subtlety: if the callback itself takes longer than the delay, ticks start to pile up and run back to back, and the real spacing drifts. When you need a guaranteed quiet gap <em>between</em> runs, use a chain of <code>setTimeout</code> calls instead (each run schedules the next one at its end).</p>
+      </section>
+
+      <!-- ============================================================
+           TOPIC 3: clearTimeout and clearInterval
+           ============================================================ -->
+      <section class="topic" id="cancelling-timers" data-tags="clearTimeout,clearInterval,cancel,timer id,stop timer,abort">
+        <h2>clearTimeout and clearInterval: Cancelling Timers</h2>
+        <p class="lede">Both timer functions return an id; pass that id to <code>clearTimeout</code> or <code>clearInterval</code> to cancel the timer before (or between) firings.</p>
+
+        <h3>Cancelling a timeout</h3>
+        <p>If you cancel before the delay expires, the callback simply never runs.</p>
+
+        <div class="code-block" data-label="clearTimeout.js">
+<pre><code>const timeoutId = setTimeout(() =&gt; {
+  console.log("hello");
+}, 3000);
+
+clearTimeout(timeoutId);
+// "hello" is NEVER printed: the timer was cancelled
+// before its 3 seconds were up</code></pre>
+        </div>
+
+        <p>A realistic version: "You will be redirected in 5 seconds" with a cancel button. The redirect is a scheduled timeout; clicking the button cancels it.</p>
+
+        <div class="code-block" data-label="cancel-redirect.js">
+<pre><code>const cancelButton = document.querySelector("#cancel");
+
+const timeoutId = setTimeout(() =&gt; {
+  window.location.href = "https://www.google.com";
+}, 5000);
+
+cancelButton.addEventListener("click", () =&gt; {
+  clearTimeout(timeoutId);
+  console.log("ABORTED THE REDIRECTION!");
+});</code></pre>
+        </div>
+
+        <h3>Cancelling an interval: the countdown, fixed</h3>
+        <p>Store the id, and inside the callback decide when to stop. This is the standard "interval that stops itself" pattern.</p>
+
+        <div class="code-block" data-label="countdown-fixed.js">
+<pre><code>function startCountdown(duration) {
+  let secondsRemaining = duration;
+  const intervalId = setInterval(function () {
+    console.log(secondsRemaining);
+    secondsRemaining -= 1;
+    if (secondsRemaining &lt; 0) {
+      clearInterval(intervalId);
+      console.log("Time is up!");
+    }
+  }, 1000);
+}
+
+startCountdown(3);</code></pre>
+        </div>
+
+        <div class="output-block">3
+2
+1
+0
+Time is up!</div>
+
+        <p>Notice that the callback can see <code>intervalId</code> even though the callback is passed <em>into</em> the <code>setInterval</code> call that creates that id. This works because <code>const intervalId = ...</code> finishes before the first tick (the earliest tick is 1000 ms later), and the callback reads the variable through its closure at call time, not at definition time.</p>
+
+        <div class="callout tip" data-title="Clearing is always safe">
+          <p><code>clearTimeout(undefined)</code>, or clearing an id whose timer already fired, does nothing and throws no error. This is why the debounce pattern below can call <code>clearTimeout(timeoutId)</code> on every single call without checking whether a timer is actually pending.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: a countdown that stops itself">
+<pre class="playground-src">function startCountdown(duration) {
+  let secondsRemaining = duration;
+  console.log("Countdown:", secondsRemaining);
+
+  const intervalId = setInterval(() =&gt; {
+    secondsRemaining -= 1;
+    if (secondsRemaining &lt; 0) {
+      clearInterval(intervalId);
+      console.log("Time is up!");
+      return;
+    }
+    console.log("Countdown:", secondsRemaining);
+  }, 1000);
+}
+
+startCountdown(3);
+// change 3 to another number, or remove the clearInterval line
+// to see why an interval must be stopped explicitly</pre>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           TOPIC 4: requestAnimationFrame
+           ============================================================ -->
+      <section class="topic" id="raf-animation" data-tags="requestAnimationFrame,animation,frames,60fps,smooth scroll,cancelAnimationFrame,repaint">
+        <h2>requestAnimationFrame: The Timer for Animation</h2>
+        <p class="lede"><code>requestAnimationFrame(callback)</code> runs your function right before the browser paints the next frame, which makes it the correct tool for animation.</p>
+
+        <p>People often animate with <code>setInterval(draw, 16)</code> because 16 ms is roughly one frame at 60 frames per second. That works, but it is fragile: the interval is not synchronised with the screen, so frames get skipped or doubled, and the interval keeps burning CPU in background tabs. <code>requestAnimationFrame</code> fixes all of this. The browser calls you exactly once per repaint, matches the display's real refresh rate, and pauses automatically when the tab is hidden.</p>
+
+        <p>Like <code>setTimeout</code>, it is one-shot: it schedules a single frame. For a continuous animation, the callback must request the next frame itself. The browser passes the callback a high-precision timestamp in milliseconds, which you use to compute how far the animation has progressed.</p>
+
+        <div class="code-block" data-label="spin.js">
+<pre><code>let angle = 0;
+
+function spin(currentTime) {
+  box.style.transform = `rotate(${angle}deg)`;
+  angle += 2;
+  requestAnimationFrame(spin); // ask for the next frame
+}
+
+requestAnimationFrame(spin); // start the loop
+
+// it also returns an id; cancelAnimationFrame(id) stops
+// a frame that has been requested but not yet run</code></pre>
+        </div>
+
+        <h3>Time-based animation: smooth scroll to top</h3>
+        <p>Good animations are driven by elapsed time, not by counting frames, so they take the same real duration on a 60 Hz and a 120 Hz screen. The pattern: record the start time, compute <code>progress</code> as a number from 0 to 1, apply it, and stop requesting frames when progress reaches 1.</p>
+
+        <div class="code-block" data-label="scroll-to-top.js">
+<pre><code>function smoothScrollToTop() {
+  const duration = 1000; // total animation time in ms
+  const start = window.pageYOffset;
+  const change = 0 - start; // we are heading to scroll position 0
+  let startTime = null;
+
+  function animateScroll(currentTime) {
+    if (startTime === null) startTime = currentTime;
+    const timeElapsed = currentTime - startTime;
+
+    // 0 at the start, 1 when `duration` has passed, never more
+    const progress = Math.min(timeElapsed / duration, 1);
+
+    window.scrollTo(0, start + change * progress);
+
+    if (timeElapsed &lt; duration) {
+      requestAnimationFrame(animateScroll);
+    }
+  }
+
+  requestAnimationFrame(animateScroll);
+}
+
+document
+  .querySelector(".back-to-top")
+  .addEventListener("click", smoothScrollToTop);</code></pre>
+        </div>
+
+        <div class="callout info" data-title="Which timer for which job">
+          <p>Rule of thumb: <code>setTimeout</code> for "do this once, later". <code>setInterval</code> for repeated non-visual work (polling, clocks). <code>requestAnimationFrame</code> for anything that moves on screen.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           TOPIC 5: Debouncing basics
+           ============================================================ -->
+      <section class="topic" id="debouncing-basics" data-tags="debounce,debouncing,search input,autocomplete,keystroke,API calls,input event">
+        <h2>Debouncing: Wait for Silence</h2>
+        <p class="lede">Debouncing delays a function until a certain amount of time has passed <em>without it being called again</em>; only the last call in a burst survives.</p>
+
+        <p>The classic problem is a search box with autocomplete. The <code>input</code> event fires on every keystroke. If the handler calls your API each time, typing the six letters of "wizard" sends six requests, and the first five are useless because the user was not finished typing.</p>
+
+        <div class="compare">
+          <div class="compare-item bad" data-title="✗ API call on every keystroke">
+            <div class="code-block" data-label="naive.js"><pre><code>function queryAPI() {
+  console.log("Making an API request");
+}
+
+const searchInput =
+  document.querySelector("#search");
+
+searchInput.addEventListener("input", () =&gt; {
+  queryAPI(); // fires on EVERY keystroke
+});</code></pre></div>
+            <p>Typing "wizard" fires 6 requests in about a second. The server does 6 searches, you pay for 6 calls, and 5 result sets are thrown away. Fast typists on slow networks can even receive results out of order.</p>
+          </div>
+          <div class="compare-item good" data-title="✓ Debounced: one call after typing stops">
+            <div class="code-block" data-label="debounced.js"><pre><code>function queryAPI() {
+  console.log("Making an API request");
+}
+
+const searchInput =
+  document.querySelector("#search");
+
+let debounceTimeout;
+searchInput.addEventListener("input", () =&gt; {
+  clearTimeout(debounceTimeout);
+  debounceTimeout = setTimeout(() =&gt; {
+    queryAPI();
+  }, 400);
+});</code></pre></div>
+            <p>Every keystroke cancels the pending timer and starts a fresh 400 ms one. Only 400 ms of silence lets a timer complete. Typing "wizard" fires exactly 1 request.</p>
+          </div>
+        </div>
+
+        <h3>How the debounced version works, step by step</h3>
+        <ol>
+          <li>The user types a letter. <code>clearTimeout(debounceTimeout)</code> runs first. On the very first keystroke <code>debounceTimeout</code> is <code>undefined</code>, and clearing <code>undefined</code> is harmless (see the previous topic).</li>
+          <li>A new 400 ms timer is created, and its id is stored in <code>debounceTimeout</code>.</li>
+          <li>If the user types again within 400 ms, step 1 cancels that pending timer before it fires, and step 2 starts a new one. The clock effectively restarts on every keystroke.</li>
+          <li>Only when the user pauses for a full 400 ms does a timer survive long enough to fire, and <code>queryAPI()</code> runs once.</li>
+        </ol>
+
+        <div class="callout info" data-title="Where debouncing is used">
+          <p>Search-as-you-type and autocomplete, validating a field after the user stops typing, auto-saving a draft, recalculating layout after <code>resize</code> ends, and sending "user stopped typing" signals in chat apps. The shared idea: you only care about the <em>final</em> state of a rapid burst.</p>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           TOPIC 6: Generic debounce
+           ============================================================ -->
+      <section class="topic" id="generic-debounce" data-tags="debounce function,higher order function,closure,rest parameters,spread,this,apply,reusable">
+        <h2>Building a Generic debounce(fn, delay)</h2>
+        <p class="lede">The inline version works, but a reusable <code>debounce</code> factory turns "debounce this function" into one line, using a closure to hide the timer id.</p>
+
+        <h3>Step 1: what is wrong with the inline version</h3>
+        <p>The inline pattern needs a separate <code>debounceTimeout</code> variable, floating in the outer scope, for every handler you debounce. Debounce three inputs and you manage three loose variables plus three copies of the same clear-and-reset boilerplate. The logic is identical every time, so it belongs in a function.</p>
+
+        <h3>Step 2: a factory that returns a debounced function</h3>
+        <p><code>debounce</code> is a <strong>higher-order function</strong>: a function that takes a function and returns a new function. The returned function carries the debounce logic. The key detail is <code>timeoutId</code>: it is declared <em>inside</em> <code>debounce</code> but <em>outside</em> the returned function, so the returned function keeps it alive in its <strong>closure</strong> (the bundle of outer variables a function remembers from where it was created). Every call to the returned function reads and overwrites that same single <code>timeoutId</code>, which is exactly what lets each call cancel the previous timer.</p>
+
+        <div class="code-block" data-label="debounce-v1.js">
+<pre><code>function debounce(callback, delay) {
+  let timeoutId; // private to this debounced function, shared by all its calls
+
+  return () =&gt; {
+    if (timeoutId) {
+      clearTimeout(timeoutId); // cancel the pending run, if any
+    }
+    timeoutId = setTimeout(() =&gt; {
+      callback(); // 400ms of silence reached: really run it
+    }, delay);
+  };
+}
+
+const debouncedQueryAPI = debounce(queryAPI, 400);
+
+searchInput.addEventListener("input", () =&gt; {
+  debouncedQueryAPI();
+});</code></pre>
+        </div>
+
+        <div class="callout danger" data-title="Classic mistake: debouncing inside the handler">
+          <p><code>searchInput.addEventListener("input", () =&gt; debounce(queryAPI, 400)())</code> is broken. It calls <code>debounce</code> on every keystroke, so every keystroke gets a brand-new closure with its own empty <code>timeoutId</code>. Nothing is ever cancelled and every keystroke fires an API call after 400 ms. Create the debounced function <em>once</em>, outside the handler, and reuse it.</p>
+        </div>
+
+        <h3>Step 3: forward the arguments</h3>
+        <p>Version 1 calls <code>callback()</code> with no arguments, so it cannot pass the search text through. Fix it with <strong>rest parameters</strong> (<code>...args</code> collects all arguments into an array) and <strong>spread</strong> (<code>callback(...args)</code> unpacks them back into individual arguments). Each new call overwrites <code>args</code> conceptually by creating a new pending timer, so the callback finally runs with the arguments of the <em>last</em> call, which is what you want.</p>
+
+        <div class="code-block" data-label="debounce-v2.js">
+<pre><code>function queryAPI(searchTerm) {
+  console.log(`Searching the API for ${searchTerm}`);
+}
+
+function debounce(callback, delay) {
+  let timeoutId;
+  return (...args) =&gt; {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+    timeoutId = setTimeout(() =&gt; {
+      callback(...args); // pass the collected arguments through
+    }, delay);
+  };
+}
+
+const debouncedQueryAPI = debounce(queryAPI, 300);
+
+searchInput.addEventListener("input", (evt) =&gt; {
+  debouncedQueryAPI(evt.target.value); // any args work, any function works
+});</code></pre>
+        </div>
+
+        <h3>Step 4 (optional): preserve <code>this</code></h3>
+        <p>Arrow functions ignore <code>this</code> (the object a method was called on). That is fine for plain functions like <code>queryAPI</code>, but if you debounce an object method or want <code>this</code> to be the DOM element inside a listener, use a regular <code>function</code> for the returned wrapper and forward <code>this</code> with <code>callback.apply(this, args)</code>. The arrow inside <code>setTimeout</code> then inherits that <code>this</code> from the wrapper.</p>
+
+        <div class="code-block" data-label="debounce-final.js">
+<pre><code>function debounce(callback, delay) {
+  let timeoutId;
+  return function (...args) {
+    clearTimeout(timeoutId); // no `if` needed: clearing undefined is safe
+    timeoutId = setTimeout(() =&gt; {
+      callback.apply(this, args); // same `this`, same args as the last call
+    }, delay);
+  };
+}</code></pre>
+        </div>
+
+        <div class="playground" data-title="Try it: simulated keystrokes, one API call">
+<pre class="playground-src">function debounce(callback, delay) {
+  let timeoutId;
+  return (...args) =&gt; {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+    timeoutId = setTimeout(() =&gt; {
+      callback(...args);
+    }, delay);
+  };
+}
+
+function queryAPI(searchTerm) {
+  console.log(`&gt;&gt;&gt; API request for "${searchTerm}"`);
+}
+
+const debouncedQueryAPI = debounce(queryAPI, 400);
+
+// Simulate a user typing "hello": one keystroke every 100ms.
+const word = "hello";
+for (let i = 1; i &lt;= word.length; i++) {
+  setTimeout(() =&gt; {
+    const typed = word.slice(0, i);
+    console.log("keystroke:", typed);
+    debouncedQueryAPI(typed);
+  }, i * 100);
+}
+
+// 5 keystrokes, but only ONE API request fires,
+// 400ms after the last keystroke, with the full word.
+// Try changing the delay to 50 and see every keystroke get through.</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: the debounced function is called 50 times while the user types. How many <code>timeoutId</code> variables exist?</summary>
+          <div class="reveal-body"><p>Exactly one. <code>debounce(queryAPI, 300)</code> ran once, creating one closure with one <code>timeoutId</code>. All 50 calls to the returned function share it: each call cancels the timer whose id is stored there and stores a new id. That shared variable is the whole mechanism; without the closure, no call could cancel another call's timer.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================
+           TOPIC 7: Throttling
+           ============================================================ -->
+      <section class="topic" id="throttling-basics" data-tags="throttle,throttling,scroll,infinite scroll,mousemove,resize,rate limit,cooldown">
+        <h2>Throttling: At Most Once per Interval</h2>
+        <p class="lede">Throttling guarantees a function runs at most once every N milliseconds, no matter how often it is called; extra calls during the cooldown are ignored.</p>
+
+        <p>Compare the two patterns in one sentence each. Debounce waits until the calls <em>stop</em>, then runs once. Throttle keeps running <em>during</em> the calls, but at a fixed maximum rate. Throttle is right when you must react while the activity is still happening: scroll position updates, <code>mousemove</code> and drag handlers, <code>resize</code> redraws, sending analytics pings.</p>
+
+        <h3>The problem: infinite scroll</h3>
+        <p>An infinite-scroll page loads more items when the user gets near the bottom. The <code>scroll</code> event fires dozens of times per second, so a naive handler checks the position (and possibly starts an API request) dozens of times for a single flick of the wheel.</p>
+
+        <div class="code-block" data-label="infinite-scroll-naive.js">
+<pre><code>function loadMoreItems() {
+  const scrollDistanceToBottom =
+    document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+
+  if (scrollDistanceToBottom &lt; 200) {
+    console.log("LOADING DATA FROM AN API!!!");
+    // ...append 10 more items to the page...
+  }
+}
+
+window.addEventListener("scroll", loadMoreItems); // fires VERY often
+loadMoreItems(); // initial load</code></pre>
+        </div>
+
+        <p>One scroll gesture near the bottom can trigger the same "load more" logic 5 or 6 times before the new items even arrive, duplicating API calls.</p>
+
+        <h3>The basic throttle: a cooldown flag</h3>
+        <p>Keep a boolean <code>isThrottled</code>. When a call arrives and the flag is off: run the function, switch the flag on, and schedule a <code>setTimeout</code> to switch it off after the delay. While the flag is on, calls return immediately and do nothing.</p>
+
+        <div class="code-block" data-label="basic-throttle.js">
+<pre><code>let isThrottled = false;
+window.addEventListener("scroll", () =&gt; {
+  if (!isThrottled) {
+    loadMoreItems();          // 1. run right away (the "leading" call)
+    isThrottled = true;       // 2. start the cooldown
+    setTimeout(() =&gt; {
+      isThrottled = false;    // 3. cooldown over, next call may run
+    }, 200);
+  }
+});</code></pre>
+        </div>
+
+        <p>As a reusable factory, with the same closure trick as <code>debounce</code>:</p>
+
+        <div class="code-block" data-label="throttle.js">
+<pre><code>function throttle(callback, delay = 500) {
+  let isThrottled = false;
+
+  return (...args) =&gt; {
+    if (isThrottled) return; // inside the cooldown: ignore the call
+
+    callback(...args);       // run immediately
+    isThrottled = true;
+    setTimeout(() =&gt; {
+      isThrottled = false;
+    }, delay);
+  };
+}
+
+const throttledLoadItems = throttle(loadMoreItems, 300);
+window.addEventListener("scroll", throttledLoadItems);</code></pre>
+        </div>
+
+        <h3>The fancy throttle: do not lose the last call</h3>
+        <p>The basic version has one real flaw: any call that lands during the cooldown is thrown away forever. If the user's <em>final</em> scroll event lands 100 ms into a cooldown and then the user stops, your handler never sees the final position. The upgraded version remembers the arguments of the newest ignored call in <code>savedArgs</code>, and when the cooldown ends it runs the callback once more with them (a "trailing" call), then starts another cooldown.</p>
+
+        <div class="code-block" data-label="fancy-throttle.js">
+<pre><code>function throttle(callback, delay = 500) {
+  let isThrottled = false;
+  let savedArgs = null;
+
+  const executeCallback = () =&gt; {
+    if (savedArgs === null) {
+      isThrottled = false;        // nothing arrived during cooldown: open up
+    } else {
+      callback(...savedArgs);     // replay the NEWEST ignored call
+      savedArgs = null;
+      setTimeout(executeCallback, delay); // and start a fresh cooldown
+    }
+  };
+
+  return (...args) =&gt; {
+    if (isThrottled) {
+      savedArgs = args; // remember only the latest ignored call
+      return;
+    }
+
+    callback(...args);  // leading call, runs immediately
+    isThrottled = true;
+    setTimeout(executeCallback, delay);
+  };
+}
+
+const throttledLoadItems = throttle(loadMoreItems, 300);
+window.addEventListener("scroll", () =&gt; {
+  throttledLoadItems();
+});
+loadMoreItems(); // initial load</code></pre>
+        </div>
+
+        <div class="callout tip" data-title="Reading the fancy version">
+          <p>Each ignored call overwrites <code>savedArgs</code>, so only the newest one survives, exactly like debounce keeps only the last call's arguments. When the cooldown timer fires, <code>executeCallback</code> asks one question: did anything arrive while I was cooling down? If no (<code>savedArgs === null</code>), it simply opens the gate. If yes, it replays that call and cools down again.</p>
+        </div>
+
+        <div class="playground" data-title="Try it: 20 rapid events, about 4 get through">
+<pre class="playground-src">function throttle(callback, delay) {
+  let isThrottled = false;
+  return (...args) =&gt; {
+    if (isThrottled) return;
+    callback(...args);
+    isThrottled = true;
+    setTimeout(() =&gt; {
+      isThrottled = false;
+    }, delay);
+  };
+}
+
+const onScroll = throttle((n) =&gt; {
+  console.log(`&gt;&gt;&gt; handled event ${n}`);
+}, 500);
+
+// Simulate 20 scroll events, one every 90ms (about 1.8s total).
+for (let i = 1; i &lt;= 20; i++) {
+  setTimeout(() =&gt; onScroll(i), i * 90);
+}
+
+// Only about 4 of the 20 events reach the handler:
+// one immediately, then at most one per 500ms cooldown.
+// Note that the LAST event (20) is usually ignored;
+// that is the flaw the fancy throttle fixes.</pre>
+        </div>
+
+        <details class="reveal">
+          <summary>Quick check: with the basic throttle, the user's last scroll event lands during a cooldown and then the scrolling stops. What happens?</summary>
+          <div class="reveal-body"><p>Nothing, ever. The call was discarded because <code>isThrottled</code> was <code>true</code>, and since no further events arrive, the handler never runs again. The page can be left showing a stale state (for example, the "load more" check never runs for the final position). The fancy throttle fixes this by storing the newest ignored call in <code>savedArgs</code> and replaying it when the cooldown ends.</p></div>
+        </details>
+      </section>
+
+      <!-- ============================================================
+           TOPIC 8: Debounce vs throttle + widget
+           ============================================================ -->
+      <section class="topic" id="debounce-vs-throttle" data-tags="debounce vs throttle,comparison,visualizer,when to use,burst,events,interactive">
+        <h2>Debounce vs Throttle: Seeing the Difference</h2>
+        <p class="lede">Same ingredients (<code>setTimeout</code>, <code>clearTimeout</code>, a closure), opposite behaviour: debounce fires after the burst, throttle fires during it.</p>
+
+        <p>Choose by asking one question: do I need results <em>while</em> the events are still streaming in?</p>
+        <ul>
+          <li><strong>No, only the final state matters: debounce.</strong> Search autocomplete, field validation, auto-save, "resize finished, now re-layout".</li>
+          <li><strong>Yes, I must keep up during the stream: throttle.</strong> Scroll position and infinite scroll, <code>mousemove</code> and drag feedback, progress updates, rate-limited logging.</li>
+        </ul>
+
+        <div class="diagram-wrap">
+          <svg class="diagram" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg">
+            <!-- lane baselines -->
+            <line x1="80" y1="60" x2="660" y2="60" stroke="var(--border)" stroke-width="1"/>
+            <line x1="80" y1="140" x2="660" y2="140" stroke="var(--border)" stroke-width="1"/>
+            <line x1="80" y1="220" x2="660" y2="220" stroke="var(--border)" stroke-width="1"/>
+            <!-- lane labels -->
+            <text x="80" y="38" fill="var(--text)" font-size="13" font-weight="600">Raw events</text>
+            <text x="80" y="118" fill="var(--good)" font-size="13" font-weight="600">Debounced (400 ms): fires after each burst ends</text>
+            <text x="80" y="198" fill="var(--info)" font-size="13" font-weight="600">Throttled (400 ms): fires during the burst, max 1 per 400 ms</text>
+            <!-- raw ticks: burst 1 (t = 0..800 every 100ms) -->
+            <line x1="80" y1="52" x2="80" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="99" y1="52" x2="99" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="118" y1="52" x2="118" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="137" y1="52" x2="137" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="156" y1="52" x2="156" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="175" y1="52" x2="175" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="194" y1="52" x2="194" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="213" y1="52" x2="213" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="232" y1="52" x2="232" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <!-- raw ticks: burst 2 (t = 1600..2200 every 100ms) -->
+            <line x1="384" y1="52" x2="384" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="403" y1="52" x2="403" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="422" y1="52" x2="422" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="441" y1="52" x2="441" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="460" y1="52" x2="460" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="479" y1="52" x2="479" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <line x1="498" y1="52" x2="498" y2="68" stroke="var(--muted)" stroke-width="2"/>
+            <text x="156" y="86" text-anchor="middle" fill="var(--muted)" font-size="11">burst 1</text>
+            <text x="441" y="86" text-anchor="middle" fill="var(--muted)" font-size="11">burst 2</text>
+            <!-- debounce: silence guides + fire points at t=1200 and t=2600 -->
+            <line x1="232" y1="140" x2="302" y2="140" stroke="var(--good)" stroke-width="1.5" stroke-dasharray="4 4"/>
+            <text x="267" y="132" text-anchor="middle" fill="var(--good)" font-size="11">400 ms quiet</text>
+            <circle cx="308" cy="140" r="6" fill="var(--good)"/>
+            <line x1="498" y1="140" x2="568" y2="140" stroke="var(--good)" stroke-width="1.5" stroke-dasharray="4 4"/>
+            <text x="533" y="132" text-anchor="middle" fill="var(--good)" font-size="11">400 ms quiet</text>
+            <circle cx="574" cy="140" r="6" fill="var(--good)"/>
+            <!-- throttle: fire points at t=0,400,800,1600,2000 -->
+            <circle cx="80" cy="220" r="6" fill="var(--info)"/>
+            <circle cx="156" cy="220" r="6" fill="var(--info)"/>
+            <circle cx="232" cy="220" r="6" fill="var(--info)"/>
+            <circle cx="384" cy="220" r="6" fill="var(--info)"/>
+            <circle cx="460" cy="220" r="6" fill="var(--info)"/>
+            <line x1="86" y1="234" x2="150" y2="234" stroke="var(--info)" stroke-width="1.5" stroke-dasharray="4 4"/>
+            <text x="118" y="250" text-anchor="middle" fill="var(--info)" font-size="11">400 ms cooldown</text>
+            <!-- time axis -->
+            <line x1="80" y1="272" x2="660" y2="272" stroke="var(--border)" stroke-width="1"/>
+            <text x="80" y="290" text-anchor="middle" fill="var(--muted)" font-size="11">0 ms</text>
+            <text x="270" y="290" text-anchor="middle" fill="var(--muted)" font-size="11">1000 ms</text>
+            <text x="460" y="290" text-anchor="middle" fill="var(--muted)" font-size="11">2000 ms</text>
+            <text x="650" y="290" text-anchor="middle" fill="var(--muted)" font-size="11">3000 ms</text>
+          </svg>
+          <div class="diagram-caption">Two bursts of raw events. Debounce (green) fires once per burst, 400 ms after the burst goes quiet. Throttle (blue) fires immediately and then at most once per 400 ms while events keep coming.</div>
+        </div>
+
+        <p>Now feel it with your own hand. The widget below runs the exact <code>debounce</code> and <code>throttle</code> implementations from this page against your real mouse events.</p>
+
+        <div class="widget" id="timer-widget">
+          <div class="widget-title">Debounce vs Throttle Visualizer</div>
+          <p class="note">Every mouse movement (or tap) on the strip is one raw event. The debounced lane fires only after 400 ms of silence, so stop moving and watch the green dot appear. The throttled lane fires at most once per 400 ms while you keep moving.</p>
+          <div id="timer-strip">move your mouse here (or tap repeatedly)</div>
+
+          <div class="timer-lane-block">
+            <div class="timer-lane-label"><span class="timer-swatch timer-swatch-raw"></span><strong>Raw events</strong><span class="timer-count" id="timer-count-raw">0</span></div>
+            <div class="timer-lane" id="timer-lane-raw"><div class="timer-playhead"></div></div>
+          </div>
+          <div class="timer-lane-block">
+            <div class="timer-lane-label"><span class="timer-swatch timer-swatch-deb"></span><strong>Debounced (400 ms)</strong><span class="timer-count" id="timer-count-deb">0</span></div>
+            <div class="timer-lane" id="timer-lane-deb"><div class="timer-playhead"></div></div>
+          </div>
+          <div class="timer-lane-block">
+            <div class="timer-lane-label"><span class="timer-swatch timer-swatch-thr"></span><strong>Throttled (400 ms)</strong><span class="timer-count" id="timer-count-thr">0</span></div>
+            <div class="timer-lane" id="timer-lane-thr"><div class="timer-playhead"></div></div>
+          </div>
+
+          <div class="timer-controls">
+            <button type="button" class="primary" id="timer-reset">Reset</button>
+            <span class="note">Each lane shows an 8 second window; after that the sweep restarts from the left. Counters keep counting until you press Reset.</span>
+          </div>
+
+          <style>
+            #timer-strip {
+              border: 2px dashed var(--accent);
+              border-radius: 8px;
+              color: var(--muted);
+              text-align: center;
+              padding: 34px 10px;
+              font-size: 14px;
+              cursor: crosshair;
+              user-select: none;
+              -webkit-user-select: none;
+              touch-action: none;
+              margin-bottom: 14px;
+            }
+            #timer-widget .timer-lane-block { margin-bottom: 10px; }
+            #timer-widget .timer-lane-label {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              font-size: 12.5px;
+              color: var(--muted);
+              margin: 0 0 4px;
+            }
+            #timer-widget .timer-lane-label strong { color: var(--text); font-weight: 600; }
+            #timer-widget .timer-count {
+              margin-left: auto;
+              min-width: 34px;
+              text-align: right;
+              font-variant-numeric: tabular-nums;
+              color: var(--text);
+              font-weight: 600;
+            }
+            #timer-widget .timer-swatch {
+              width: 10px;
+              height: 10px;
+              border-radius: 50%;
+              display: inline-block;
+              flex: none;
+            }
+            #timer-widget .timer-swatch-raw { background: var(--muted); }
+            #timer-widget .timer-swatch-deb { background: var(--good); }
+            #timer-widget .timer-swatch-thr { background: var(--info); }
+            #timer-widget .timer-lane {
+              position: relative;
+              height: 34px;
+              border: 1px solid var(--border);
+              border-radius: 6px;
+              overflow: hidden;
+            }
+            #timer-widget .timer-dot {
+              position: absolute;
+              top: 50%;
+              transform: translate(-50%, -50%);
+              border-radius: 50%;
+            }
+            #timer-widget .timer-dot.raw { width: 6px; height: 6px; background: var(--muted); }
+            #timer-widget .timer-dot.deb { width: 12px; height: 12px; background: var(--good); }
+            #timer-widget .timer-dot.thr { width: 12px; height: 12px; background: var(--info); }
+            #timer-widget .timer-playhead {
+              position: absolute;
+              top: 0;
+              bottom: 0;
+              left: 0;
+              width: 1px;
+              background: var(--accent);
+              opacity: 0;
+              pointer-events: none;
+            }
+            #timer-widget .timer-controls {
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              margin-top: 14px;
+              flex-wrap: wrap;
+            }
+          </style>
+        </div>
+
+        <p>Things to try: sweep the mouse across slowly and watch the throttled lane tick like a metronome while the debounced lane stays empty. Then stop dead: exactly 400 ms later the debounced lane gets its single dot. Short taps with pauses in between make the two lanes agree (each isolated event passes both filters).</p>
+
+        <div class="callout tip" data-title="Choosing a delay">
+          <p>There is no magic number, but common starting points: 300 to 500 ms for debouncing keystrokes (a fast typist presses a key roughly every 100 to 200 ms), 100 to 250 ms for throttling scroll or mousemove, and 1000 ms or more for throttling expensive work like analytics or logging. Tune it by feel: too short wastes work, too long feels laggy.</p>
+        </div>
+      </section>
+
+      <script>
+      (function () {
+        "use strict";
+
+        const strip = document.getElementById("timer-strip");
+        const laneEls = {
+          raw: document.getElementById("timer-lane-raw"),
+          deb: document.getElementById("timer-lane-deb"),
+          thr: document.getElementById("timer-lane-thr")
+        };
+        const countEls = {
+          raw: document.getElementById("timer-count-raw"),
+          deb: document.getElementById("timer-count-deb"),
+          thr: document.getElementById("timer-count-thr")
+        };
+        const playheads = Array.prototype.slice.call(
+          document.querySelectorAll("#timer-widget .timer-playhead")
+        );
+        const resetBtn = document.getElementById("timer-reset");
+
+        const WINDOW_MS = 8000; // each lane shows an 8 second window
+        const DELAY = 400;      // debounce/throttle delay in ms
+
+        const counts = { raw: 0, deb: 0, thr: 0 };
+        let startTime = null;   // performance.now() at the left edge of the window
+        let lastRawX = -10;     // avoids stacking hundreds of overlapping raw dots
+
+        // The exact implementations taught on this page.
+        function debounce(callback, delay) {
+          let timeoutId;
+          return (...args) => {
+            if (timeoutId) {
+              clearTimeout(timeoutId);
+            }
+            timeoutId = setTimeout(() => {
+              callback(...args);
+            }, delay);
+          };
+        }
+
+        function throttle(callback, delay) {
+          let isThrottled = false;
+          return (...args) => {
+            if (isThrottled) return;
+            callback(...args);
+            isThrottled = true;
+            setTimeout(() => {
+              isThrottled = false;
+            }, delay);
+          };
+        }
+
+        function clearDots() {
+          const dots = document.querySelectorAll("#timer-widget .timer-dot");
+          for (let i = 0; i < dots.length; i++) {
+            dots[i].remove();
+          }
+        }
+
+        function mark(kind) {
+          const lane = laneEls[kind];
+          const now = performance.now();
+
+          // Start (or restart) the visible time window.
+          if (startTime === null || now - startTime > WINDOW_MS) {
+            startTime = now;
+            clearDots();
+            lastRawX = -10;
+          }
+
+          const x = ((now - startTime) / WINDOW_MS) * lane.clientWidth;
+
+          counts[kind] += 1;
+          countEls[kind].textContent = String(counts[kind]);
+
+          if (kind === "raw") {
+            // Every event is counted, but overlapping dots are not redrawn.
+            if (x - lastRawX < 3) return;
+            lastRawX = x;
+          }
+
+          const dot = document.createElement("div");
+          dot.className = "timer-dot " + kind;
+          dot.style.left = x + "px";
+          lane.appendChild(dot);
+        }
+
+        // "generation" invalidates pending debounce timers after a Reset,
+        // without touching the debounce/throttle implementations themselves.
+        let generation = 0;
+        let handleEvent = null;
+
+        function arm() {
+          generation += 1;
+          const myGen = generation;
+          const debouncedMark = debounce(() => {
+            if (myGen === generation) mark("deb");
+          }, DELAY);
+          const throttledMark = throttle(() => {
+            if (myGen === generation) mark("thr");
+          }, DELAY);
+          handleEvent = () => {
+            mark("raw");
+            debouncedMark();
+            throttledMark();
+          };
+        }
+        arm();
+
+        strip.addEventListener("pointermove", () => { handleEvent(); });
+        strip.addEventListener("pointerdown", () => { handleEvent(); });
+
+        resetBtn.addEventListener("click", () => {
+          counts.raw = 0;
+          counts.deb = 0;
+          counts.thr = 0;
+          countEls.raw.textContent = "0";
+          countEls.deb.textContent = "0";
+          countEls.thr.textContent = "0";
+          clearDots();
+          startTime = null;
+          lastRawX = -10;
+          arm();
+        });
+
+        // A thin sweeping line shows "now" on each lane.
+        function sweep() {
+          let x = -1;
+          if (startTime !== null) {
+            const frac = (performance.now() - startTime) / WINDOW_MS;
+            if (frac >= 0 && frac <= 1) {
+              x = frac * laneEls.raw.clientWidth;
+            }
+          }
+          for (let i = 0; i < playheads.length; i++) {
+            if (x < 0) {
+              playheads[i].style.opacity = "0";
+            } else {
+              playheads[i].style.opacity = "1";
+              playheads[i].style.transform = "translateX(" + x + "px)";
+            }
+          }
+          requestAnimationFrame(sweep);
+        }
+        requestAnimationFrame(sweep);
+      })();
+      </script>
+
+    </main>
+  </div>
+</div>
+</body>
+</html>
